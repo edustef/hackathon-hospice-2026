@@ -30,10 +30,14 @@ HTMLDialogElement.prototype.close ??= function () {
 
 vi.mock('../src/voice/live', () => ({ startCall: vi.fn() }))
 
+const procedures = [
+  { code: 'HC41', label: 'Comunicare' },
+  { code: 'HC50', label: 'Educație pentru autoîngrijire' },
+]
 let stored: LocalEntry[] = seed()
 let version = 0
 const remote: RecordsApi = {
-  load: async () => ({ entries: stored, revision: String(version) }),
+  load: async () => ({ procedures, entries: stored, revision: String(version) }),
   save: async (revision, actions) => {
     expect(revision).toBe(String(version))
     stored = actions.reduce(applyChange, stored)
@@ -53,6 +57,7 @@ function Harness({ initial = {} }: { initial?: View }) {
     const revision = String(version)
     cache.setQueryData(recordsOptions(remote).queryKey, {
       entries: stored,
+      procedures,
       revision,
       generation: revision,
     })
@@ -76,12 +81,12 @@ test('weekly boundaries cover Monday through Sunday and drafts never count as vi
   expect(dates({ period: 'lastWeek' }, day)).toEqual(['2026-12-07', '2026-12-13'])
   expect(dates({ period: 'month' }, '2024-02-14')).toEqual(['2024-02-01', '2024-02-29'])
   expect(summary(entries).count).toBe(entries.length - 3)
-  expect(summary(list(entries, { period: 'today' }, day))).toMatchObject({ count: 4, minutes: 165 })
+  expect(summary(list(entries, { period: 'today' }, day))).toMatchObject({ count: 4, minutes: 360 })
   expect(list(entries, { period: 'week', staff: 'Eduard' }, day)).toHaveLength(6)
   expect(
     list(
       entries,
-      { period: 'custom', from: day, to: day, kind: 'Telefonică', query: 'telefonica' },
+      { period: 'custom', from: day, to: day, kind: 'La domiciliu', query: '07:30' },
       day,
     ),
   ).toHaveLength(1)
@@ -89,10 +94,10 @@ test('weekly boundaries cover Monday through Sunday and drafts never count as vi
   shared.visit.staff = 'Eduard, Andrei, eduard'
   expect(summary([shared])).toEqual({
     count: 1,
-    minutes: 45,
+    minutes: 90,
     people: [
-      { name: 'Eduard', count: 1, minutes: 45 },
-      { name: 'Andrei', count: 1, minutes: 45 },
+      { name: 'Eduard', count: 1, minutes: 90 },
+      { name: 'Andrei', count: 1, minutes: 90 },
     ],
   })
 })
@@ -179,7 +184,7 @@ test('opening a colleague preserves the selected dates, type and search and chec
     from: '2026-12-14',
     to: '2026-12-16',
     kind: 'La domiciliu',
-    query: '08:30',
+    query: '07:30',
   }
   let view = initial
   const run = workspaceActions(() => ({
@@ -260,13 +265,11 @@ test('the same muted call can create two drafts, inspect a report, resume and co
     await action('update_visit', {
       draftId,
       date: today(),
-      kind: 'La domiciliu',
       staff: 'Eduard, Andrei',
-      start: '14:00',
-      end: '15:00',
+      start: '13:30',
     }),
-  ).toMatchObject({ ok: true, visit: { minutes: 60 } })
-  await screen.findByText('60 min')
+  ).toMatchObject({ ok: true, visit: { minutes: 90, end: '15:00', kind: 'La domiciliu' } })
+  await screen.findByText('Până la 15:00')
   await go('help')
   await screen.findByText('Ce îi pot cere asistentului?')
   expect(await action('navigate', liveNavigation)).toMatchObject({
@@ -285,8 +288,8 @@ test('the same muted call can create two drafts, inspect a report, resume and co
   await screen.findByRole('heading', { name: 'Vizite' })
   expect(document.querySelectorAll('.record')).toHaveLength(before.totals!.count!)
   expect((await go('resume')).draftId).toBe(draftId)
-  expect(await action('update_visit', { draftId, end: '14:45' })).toMatchObject({ ok: true })
-  await screen.findByText('45 min')
+  expect(await action('update_visit', { draftId, start: '14:00' })).toMatchObject({ ok: true })
+  await screen.findByText('Până la 15:30')
   expect(screen.getByLabelText('Oprește vocea asistentului').getAttribute('aria-pressed')).toBe(
     'true',
   )
@@ -296,7 +299,10 @@ test('the same muted call can create two drafts, inspect a report, resume and co
   const labels = createAgent()
     .snapshot()
     .map((x) => x.label)
-  expect(labels).toContain('Ora de terminare')
+  expect(labels).toContain('Ora de început')
+  expect(labels).not.toContain('Ora de terminare')
+  expect(labels).not.toContain('Procedură')
+  expect(document.querySelector('.sheet .kind')).toBeNull()
   expect(labels).not.toContain('Confirmă vizita')
   expect(labels).toContain('Șterge ciorna')
   expect(labels).not.toContain('Confirmă ștergerea')
@@ -304,11 +310,10 @@ test('the same muted call can create two drafts, inspect a report, resume and co
   expect(stored[0].confirmed).toBe(false)
   unmount()
   render(<Harness initial={{ page: 'drafts', id: draftId }} />)
-  await screen.findByText('45 min')
+  await screen.findByText('Până la 15:30')
   expect((button('Confirmă vizita') as HTMLButtonElement).disabled).toBe(true)
-  fireEvent.input(screen.getByLabelText('Număr în registru'), { target: { value: '1248' } })
-  fireEvent.click(screen.getByLabelText('Documentație medicală'))
-  fireEvent.click(screen.getByLabelText('Câmpuri reglementate'))
+  fireEvent.change(screen.getByLabelText('Procedură'), { target: { value: 'HC50' } })
+  fireEvent.click(screen.getByLabelText('Documentație medicală și câmpuri reglementate'))
   expect((button('Confirmă vizita') as HTMLButtonElement).disabled).toBe(true)
   fireEvent.click(screen.getByLabelText('Este o vizită separată'))
   click('Confirmă vizita')
@@ -386,7 +391,7 @@ test('Azi stays mounted when opening, editing and closing either kind of record'
     draftId: 'V105',
   })
   expect(draft.getAttribute('aria-current')).toBe('true')
-  expect(await run('update_visit', { draftId: 'V105', end: '15:45' })).toMatchObject({
+  expect(await run('update_visit', { draftId: 'V105', start: '14:15' })).toMatchObject({
     saved: true,
   })
   expect(draft.textContent).toContain('15:45')
@@ -447,6 +452,8 @@ test('look up a breakdown without navigating, show those visits, open every row 
   const from = '2026-12-14',
     to = '2026-12-20'
   stored = seed('2026-12-16')
+  // Historic records retain their original visit types and duration.
+  Object.assign(stored[1].visit, { kind: 'Telefonică', end: '09:15' })
   const run = await connect({ page: 'reports', period: 'custom', from, to })
   const filters = { period: 'custom', from, to, staff: 'Eduard' }
   const result = await run('lookup_visits', { staff: 'me', kind: null, period: null })
@@ -454,11 +461,10 @@ test('look up a breakdown without navigating, show those visits, open every row 
     ok: true,
     screenChanged: false,
     filters,
-    totals: { count: 6, minutes: 225 },
+    totals: { count: 6, minutes: 465 },
     byKind: [
-      { kind: 'La domiciliu', count: 2, minutes: 90 },
-      { kind: 'La sediu', count: 2, minutes: 105 },
-      { kind: 'Telefonică', count: 2, minutes: 30 },
+      { kind: 'La domiciliu', count: 5, minutes: 450 },
+      { kind: 'Telefonică', count: 1, minutes: 15 },
     ],
   })
   expect(screen.getByRole('heading', { name: 'Rapoarte' })).toBeTruthy()
@@ -469,7 +475,7 @@ test('look up a breakdown without navigating, show those visits, open every row 
     matches: 6,
   })
   expect(await run('open_row', { index: 7 })).toMatchObject({ ok: false })
-  const starts = ['12:00', '10:30', '09:45', '08:30', '13:30', '09:00']
+  const starts = ['12:00', '10:30', '09:00', '07:30', '13:30', '09:00']
   for (const [i, start] of starts.entries()) {
     const row = document.querySelectorAll<HTMLButtonElement>('.record')[i]
     const press = vi.spyOn(row, 'click')
@@ -489,7 +495,7 @@ test('look up a breakdown without navigating, show those visits, open every row 
   expect(await run('show_lookup', { kind: 'Telefonică' })).toMatchObject({
     ok: true,
     filters: { ...filters, kind: 'Telefonică' },
-    matches: 2,
+    matches: 1,
   })
   expect(
     await run('lookup_visits', { staff: 'team', resetFilters: true, period: 'custom', from, to }),
@@ -511,9 +517,8 @@ function checkCoverage(controls: { label: string; action: string }[]) {
         'Confirmă vizita',
         'Confirmă ștergerea',
         'Șterge definitiv',
-        'Număr în registru',
-        'Documentație medicală',
-        'Câmpuri reglementate',
+        'Procedură',
+        'Documentație medicală și câmpuri reglementate',
         'Este o vizită separată',
         'Reîncarcă pagina',
         'Deconectare',
@@ -702,7 +707,7 @@ test('visit deletion remains recoverable and removing a correction leaves the or
   await screen.findByRole('heading', { name: 'Ciorne' })
   expect(await run('navigate', { page: 'open', id: 'V101' })).toMatchObject({
     confirmed: true,
-    visit: { start: '08:30' },
+    visit: { start: '07:30' },
   })
 })
 test('only an owned visit can be revised, manual details never enter tools and human confirmation replaces the original once', async () => {
@@ -725,33 +730,32 @@ test('only an owned visit can be revised, manual details never enter tools and h
     await run('update_visit', {
       draftId,
       staff: 'Eduard Popescu, Mihai, Mihai',
-      end: '13:00',
-      locality: 'Oradea',
-      schedule: 'Programată',
+      start: '11:30',
     }),
   ).toMatchObject({
     ok: true,
-    visit: { staff: 'Eduard, Mihai', minutes: 60, locality: 'Oradea', schedule: 'Programată' },
+    visit: { staff: 'Eduard, Mihai', minutes: 90, end: '13:00' },
   })
   expect(await run('lookup_visits', { period: 'today', staff: 'team' })).toMatchObject({
-    totals: { count: 4, minutes: 165 },
+    totals: { count: 4, minutes: 360 },
   })
   expect((button('Confirmă vizita') as HTMLButtonElement).disabled).toBe(true)
-  fireEvent.input(screen.getByLabelText('Număr în registru'), { target: { value: '884421' } })
-  fireEvent.click(screen.getByLabelText('Documentație medicală'))
-  fireEvent.click(screen.getByLabelText('Câmpuri reglementate'))
-  for (const key of ['register', 'documentation', 'regulated', 'manual']) {
+  fireEvent.change(screen.getByLabelText('Procedură'), { target: { value: 'HC50' } })
+  fireEvent.click(screen.getByLabelText('Documentație medicală și câmpuri reglementate'))
+  for (const key of ['procedure', 'register', 'documentation', 'regulated', 'manual']) {
     expect(await run('update_visit', { draftId, [key]: true })).toMatchObject({ ok: false })
   }
-  expect(await run('use_control', { ref: 'Număr în registru', value: '123' })).toMatchObject({
+  expect(await run('use_control', { ref: 'Procedură', value: 'HC41' })).toMatchObject({
     ok: false,
   })
   const checkPrivate = (data: unknown) =>
-    expect(JSON.stringify(data)).not.toMatch(/884421|documentation|regulated|register|manual":/)
+    expect(JSON.stringify(data)).not.toMatch(
+      /HC50|procedure|documentation|regulated|register|manual":/,
+    )
   checkPrivate(await run('read_workspace', {}))
   checkPrivate(await run('navigate', { page: 'drafts' }))
   expect(await run('navigate', { page: 'resume' })).toMatchObject({ draftId })
-  expect((screen.getByLabelText('Număr în registru') as HTMLInputElement).value).toBe('884421')
+  expect((screen.getByLabelText('Procedură') as HTMLSelectElement).value).toBe('HC50')
   click('Confirmă vizita')
   await screen.findByText('Vizită confirmată')
   expect(await run('read_visit', {})).toMatchObject({
@@ -761,7 +765,7 @@ test('only an owned visit can be revised, manual details never enter tools and h
   })
   const totals = await run('lookup_visits', { period: 'today', staff: 'team' })
   checkPrivate(totals)
-  expect(totals).toMatchObject({ totals: { count: 4, minutes: 180 } })
+  expect(totals).toMatchObject({ totals: { count: 4, minutes: 360 } })
 })
 
 test('one-tap calls stay compact through speech and actions, and chat expands without reconnecting', async () => {
@@ -826,20 +830,18 @@ test('dictation finds the existing draft before creating, asks before changing i
   const run = await connect()
   const visit = {
     date: today(),
-    kind: 'La domiciliu',
     staff: 'Andrei, Eduard Popescu',
     start: '14:00',
-    end: '15:00',
   }
   const before = stored.length
   expect(await run('start_visit', visit)).toMatchObject({
     ok: true,
     created: false,
-    possibleDuplicates: [{ id: 'V105', confirmed: false, visit: { end: null } }],
+    possibleDuplicates: [{ id: 'V105', confirmed: false, visit: { end: '15:30' } }],
   })
   expect(stored.length).toBe(before)
   expect(await run('navigate', { page: 'open', id: 'V105' })).toMatchObject({ draftId: 'V105' })
-  expect(await run('update_visit', { draftId: 'V105', end: '15:30' })).toMatchObject({
+  expect(await run('update_visit', { draftId: 'V105', start: '14:30' })).toMatchObject({
     saved: true,
     possibleDuplicates: [],
     visit: { minutes: 90 },
@@ -847,17 +849,17 @@ test('dictation finds the existing draft before creating, asks before changing i
   await run('navigate', { page: 'reports' })
   expect(await run('navigate', { page: 'resume' })).toMatchObject({
     draftId: 'V105',
-    visit: { end: '15:30' },
+    visit: { end: '16:00' },
   })
   expect(stored.length).toBe(before)
-  expect(await run('start_visit', { ...visit, start: '08:30' })).toMatchObject({
+  expect(await run('start_visit', { ...visit, start: '07:30' })).toMatchObject({
     created: false,
     possibleDuplicates: [{ id: 'V101', confirmed: true }],
   })
-  expect(await run('start_visit', { ...visit, start: '13:00', locality: null })).toMatchObject({
+  expect(await run('start_visit', { ...visit, start: '13:00' })).toMatchObject({
     ok: true,
     saved: true,
-    visit: { start: '13:00', end: '15:00' },
+    visit: { start: '13:00', end: '14:30' },
   })
   expect(stored.length).toBe(before + 1)
 })
@@ -866,7 +868,7 @@ test('gradual entry warns on matching participants and time, permits opening the
   const run = await connect()
   const { draftId } = (await run('navigate', { page: 'new' })) as { draftId: string }
   const update = (patch: object) => run('update_visit', { draftId, ...patch })
-  await update({ date: today(), kind: 'La domiciliu', start: '14:00' })
+  await update({ date: today(), start: '14:00' })
   expect(screen.queryByLabelText('Posibil duplicat')).toBeNull()
   expect(await update({ staff: 'Andrei, Eduard' })).toMatchObject({
     possibleDuplicates: [{ id: 'V105' }],
@@ -947,10 +949,10 @@ test('team visit deletion and permanent removal each wait for a separate human c
 
 test('typed chat corrects the open draft and returns only administrative details', async () => {
   const draft = stored.find((row) => row.id === 'V105')!
-  draft.manual = { register: '987654', regulated: false, documentation: false }
+  draft.manual = { procedure: 'HC50', register: '987654', regulated: false, documentation: false }
   const call = {
     name: 'update_visit',
-    arguments: JSON.stringify({ draftId: draft.id, end: '14:45' }),
+    arguments: JSON.stringify({ draftId: draft.id, start: '14:45' }),
     call_id: 'edit',
   }
   const post = vi.fn(async (_url: string, _options: RequestInit) =>
@@ -962,26 +964,26 @@ test('typed chat corrects the open draft and returns only administrative details
   await screen.findByLabelText('Asistent vocal')
   click('Deschide conversația')
   fireEvent.input(screen.getByLabelText('Mesaj pentru asistent'), {
-    target: { value: 'Am terminat la 14:45.' },
+    target: { value: 'Am început la 14:45.' },
   })
   click('Trimite mesajul')
   await screen.findByText('Am corectat ora.', {}, { timeout: 3000 })
   expect(post).toHaveBeenCalledTimes(2)
   const first = String(post.mock.calls[0][1].body)
-  expect(first).not.toMatch(/987654|manual|V106/)
+  expect(first).not.toMatch(/HC50|987654|manual|V106/)
   expect(JSON.parse(first).screen).toMatchObject({
     page: 'drafts',
-    record: { status: 'draft', id: 'V105', visit: { start: '14:00', end: null } },
+    record: { status: 'draft', id: 'V105', visit: { start: '14:00', end: '15:30' } },
   })
   const [url, options] = post.mock.calls[1]
   expect(url).toBe('/api/workspace')
   const body = String(options.body)
   expect(body).not.toContain('987654')
-  expect(JSON.parse(body).screen.record.visit.end).toBe('14:45')
+  expect(JSON.parse(body).screen.record.visit.end).toBe('16:15')
   expect(JSON.parse(JSON.parse(body).steps[0].output)).toMatchObject({ ok: true, saved: true })
   expect(stored.find((row) => row.id === draft.id)).toMatchObject({
     confirmed: false,
-    visit: { end: '14:45' },
+    visit: { start: '14:45', end: '16:15' },
     manual: draft.manual,
   })
   expect(startCall).not.toHaveBeenCalled()
@@ -989,7 +991,7 @@ test('typed chat corrects the open draft and returns only administrative details
 
 test('a call starts on the visible draft and tracks the latest view without reopening earlier records', async () => {
   const draft = stored.find((row) => row.id === 'V105')!
-  draft.manual = { register: '987654', regulated: false, documentation: true }
+  draft.manual = { procedure: 'HC50', register: '987654', regulated: false, documentation: true }
   const run = await connect({ id: draft.id })
   const [{ screen: current }] = vi.mocked(startCall).mock.calls[0]
   expect(screen.getByText('Bună! Am ciorna în față. Te ascult.')).toBeTruthy()
@@ -997,10 +999,10 @@ test('a call starts on the visible draft and tracks the latest view without reop
     page: 'today',
     record: { id: 'V105', status: 'draft', visit: { start: '14:00' } },
   })
-  expect(JSON.stringify(current())).not.toMatch(/manual|987654|V106/)
+  expect(JSON.stringify(current())).not.toMatch(/HC50|manual|987654|V106/)
   await run('open_row', { list: 'drafts', index: 2 })
   expect(current().record?.id).toBe('V106')
-  expect(await run('update_visit', { draftId: draft.id, end: '14:45' })).toMatchObject({
+  expect(await run('update_visit', { draftId: draft.id, start: '14:45' })).toMatchObject({
     ok: false,
   })
   await run('navigate', { page: 'reports', period: 'month', staff: 'Ana' })

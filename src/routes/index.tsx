@@ -79,7 +79,7 @@ export function Workspace({
   view: View
   navigate: (view: View, replace?: boolean) => Promise<void>
 }) {
-  const { entries, change, commit, refresh, flush, generation, saved, problem, busy } =
+  const { procedures, entries, change, commit, refresh, flush, generation, saved, problem, busy } =
     useRecords(remote)
   const [notice, setNotice] = useState('')
   const form = useRef<Action | null>(null)
@@ -216,6 +216,7 @@ export function Workspace({
             <>
               <article className="record-document">
                 <Editor
+                  procedures={procedures}
                   inToday={home}
                   key={row.id + generation}
                   pager={<RecordPager rows={siblings} view={view} go={go} />}

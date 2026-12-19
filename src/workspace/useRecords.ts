@@ -161,6 +161,7 @@ export function useRecords(remote = api) {
   }, [flush, queue, refresh])
 
   return {
+    procedures: data.procedures,
     entries: edits.reduce(applyChange, data.entries),
     generation: data.generation,
     busy,

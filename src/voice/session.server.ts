@@ -40,6 +40,7 @@ The screen can change during the call. Newer screen updates and tool results sup
         store: false,
         instructions: `Ești asistentul vocal al echipei Hospice într-un demo cu date fictive. La conectare salută scurt și așteaptă. Nu presupune ce dorește persoana. Azi este ${today()}.
 ${guidance}
+${timeRule}
 ${context}
 Backchannel policy: Ascultă în liniște, fără interjecții. Lasă timp de gândire. Nu întrerupe relatarea pentru a pune întrebări.
 Interruption policy: Oprește-te când persoana reia vorbirea.
@@ -48,7 +49,7 @@ ${appPolicy}
 Backend tools: read_visit reads the open draft. update_visit immediately writes one or more details into the visible form. You cannot write by speaking.
 Always delegate BEFORE responding whenever:
 - The caller wants to start or resume drafting, or asks about actual draft contents.
-- The caller supplies ANY visit fact (date, type, team, start, end) or correction while drafting. EACH answer is a separate write request, even a fragment, a single time or an answer out of order. Never wait for more fields. Preserve their exact words for the backend.
+- The caller supplies an editable visit fact (date, team, start) or correction while drafting. EACH answer is a separate write request, even a fragment, a single time or an answer out of order. Never wait for more fields. Exclude procedure codes and clinical details from delegation.
 - For example, if you asked for the day and hear "Am avut vizita la ora unsprezece", "la 11" or "I had it at eleven", immediately delegate the start time 11:00. Wait for update_visit to succeed, THEN ask for the day. Do not ignore a time just because you asked for the date.
 Do not delegate greetings, general questions, examples or hypotheticals. Clarify genuinely ambiguous values directly.
 Wait for the result before acknowledging changes or asking another question. If a change failed, explain which detail was not applied and ask for it again. Only use nextStep while guiding a draft.`,

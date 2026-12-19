@@ -1,31 +1,21 @@
 import { z } from 'zod'
 
-export const labels = {
+export const reportLabels = {
   date: 'Data vizitei',
-  kind: 'Tipul vizitei',
-  staff: 'Echipa',
   start: 'Ora de început',
-  end: 'Ora de terminare',
+  staff: 'Echipa',
 }
-export type Key = keyof typeof labels
-export const kinds = ['La domiciliu', 'La sediu', 'Telefonică']
-export const fields = Object.keys(labels) as Key[]
-export const reportLabels = { ...labels, locality: 'Localitate', schedule: 'Programare' }
 export type ReportKey = keyof typeof reportLabels
 export const reportFields = Object.keys(reportLabels) as ReportKey[]
-export const choices = {
-  kind: kinds,
-  locality: ['Oradea', 'Sânmartin', 'Sântandrei', 'Borș', 'Oșorhei'],
-  schedule: ['Programată', 'Neprogramată'],
-}
-export type Visit = Record<Key, string | null> &
+export const kinds = ['La domiciliu', 'La sediu', 'Telefonică']
+export const homeMinutes = 90
+export type Visit = Record<ReportKey | 'kind' | 'end', string | null> &
   Partial<Record<'locality' | 'schedule', string | null>>
-export const blank: Visit = { date: null, kind: null, staff: '', start: null, end: null }
+export const blank: Visit = { date: null, kind: kinds[0], staff: '', start: null, end: null }
 
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
-export const changes = z.strictObject({
+export const reportChanges = z.strictObject({
   date: z.iso.date().nullish(),
-  kind: z.enum(kinds).nullish(),
   staff: z
     .string()
     .trim()
@@ -34,35 +24,51 @@ export const changes = z.strictObject({
     .regex(/^[\p{L} ,.'-]+$/u)
     .nullish(),
   start: clock.nullish(),
-  end: clock.nullish(),
 })
-export const extraFields = {
-  locality: z.enum(choices.locality).nullish(),
-  schedule: z.enum(choices.schedule).nullish(),
+
+// Previously confirmed visits retain their original interval and optional details.
+export const storedVisit = reportChanges
+  .extend({
+    kind: z.enum(kinds).nullable(),
+    end: clock.nullable(),
+    staff: z.string().max(100).nullable(),
+  })
+  .required()
+  .extend({
+    locality: z
+      .enum(['Oradea', 'Sânmartin', 'Sântandrei', 'Borș', 'Oșorhei'] as string[])
+      .nullish(),
+    schedule: z.enum(['Programată', 'Neprogramată'] as string[]).nullish(),
+  })
+
+const toMinutes = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3))
+export function finish(start: string | null) {
+  if (!start) return null
+  const time = (toMinutes(start) + homeMinutes) % 1440
+  return String(Math.floor(time / 60)).padStart(2, '0') + ':' + String(time % 60).padStart(2, '0')
 }
-export const reportChanges = changes.extend(extraFields)
-export function minutes({ start, end }: Visit) {
+export function homeVisit(visit: Visit) {
+  return { ...visit, kind: kinds[0], end: finish(visit.start) }
+}
+export function minutes({ start, end, kind }: Visit) {
   if (!start || !end) return null
-  const toMinutes = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3))
+  if (kind === kinds[0] && end === finish(start)) return homeMinutes
   return toMinutes(end) - toMinutes(start)
+}
+export function endLabel({ start, end }: Visit) {
+  return end && start && end < start ? end + ' (+1 zi)' : end
 }
 export function today() {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Bucharest' }).format(new Date())
 }
 
-export const questions: Record<Key, string> = {
+export const questions: Record<ReportKey, string> = {
   date: 'În ce zi a avut loc vizita?',
-  kind: 'Vizita a fost la domiciliu, la sediu sau telefonică?',
-  staff: 'Ai fost singur sau cu cineva din echipă?',
   start: 'La ce oră a început vizita?',
-  end: 'La ce oră s-a încheiat vizita?',
+  staff: 'Ai fost singur sau cu cineva din echipă?',
 }
-
 export function nextStep(visit: Visit) {
-  const duration = minutes(visit)
-  if (duration !== null && duration <= 0)
-    return 'Ora de terminare trebuie să fie după ora de început. La ce oră s-a încheiat vizita?'
-  const missing = fields.find((key) => !visit[key]?.trim())
+  const missing = reportFields.find((key) => !visit[key]?.trim())
   if (missing) return questions[missing]
-  return 'Verifică fișa și completează manual documentația medicală. Vizita este încă o ciornă.'
+  return 'Alege manual procedura și completează separat documentația medicală și câmpurile reglementate. Vizita este încă o ciornă.'
 }

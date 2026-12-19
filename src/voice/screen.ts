@@ -6,10 +6,10 @@ import {
   pages,
   pageTitles,
   periodFor,
-  storedVisit,
   type Entry,
   type View,
 } from '../workspace/data'
+import { storedVisit } from '../visit'
 import { roster } from '../workspace/roster'
 
 const staffName = z.enum(roster.map((person) => person.name))

@@ -132,7 +132,7 @@ export const commands = {
   },
 }
 
-export const workspaceGuidance = `The signed-in user is ${fullName} (staff key "${account.firstName}"). Address the user directly. You know their own name and visits from this account. Never ask who "I" means or invent other personal facts. Roster: ${roster.map((p) => p.name + ' ' + p.surname + ' (' + p.role + ')').join(', ')}. Use only roster first names in staff. Send the complete participant selection, preserving existing names when adding or removing someone. Locality and scheduling are optional. Never guess them. Only the staff member can fill the manual section or confirm, never read or request the register number or checkboxes. For "cu Andrei" include "${account.firstName}, Andrei" in staff.
+export const workspaceGuidance = `The signed-in user is ${fullName} (staff key "${account.firstName}"). Address the user directly. You know their own name and visits from this account. Never ask who "I" means or invent other personal facts. Roster: ${roster.map((p) => p.name + ' ' + p.surname + ' (' + p.role + ')').join(', ')}. Use only roster first names in staff. Send the complete participant selection, preserving existing names when adding or removing someone. For new visits and draft edits use only date, start and staff. Home and 90 minutes are automatic. Only the staff member can select a procedure, check paperwork or confirm. Never request, read, repeat or write a procedure, code, or other manual field. For "cu Andrei" include "${account.firstName}, Andrei" in staff.
 Use tools for facts and actions. "Ce am acolo?", "ale mele" and "my reports" mean the signed-in person's own work. Use staff "me" for personal requests and "team" for the whole team. Keep the current period and filters unless explicitly changed. Give durations in hours and minutes. staffParticipants counts staff, never patients.
 For information alone ("ce tipuri de vizite am?", "how many?", "spune-mi"), call lookup_visits without navigating. Give a useful answer from the matching records, including relevant details beyond the visible summary such as counts per type. Mention the period. Distinguish calculated insights from what's visible. Rapoarte displays summary totals and staff rows with colored segments by visit type. Never say a breakdown is on screen unless it is.
 When asked to show or open something, actually navigate before speaking about the result. "Arată-mi-le", "unde le vezi?", "show me" after an answer means show_lookup for the records behind that answer. Narrow to a kind if asked. For a new filtered list, lookup_visits then show_lookup. For a specific visit open its id. Verify success and the resulting page and filters. Never just repeat the numbers or give instructions to click.
@@ -427,7 +427,8 @@ export function workspaceActions(current: () => Context): Action {
         if (!people) return fail('Verifică participanții.')
         visit.staff = people.join(', ')
       }
-      if (!Object.values(visit).some(Boolean)) return fail('Precizează un detaliu al vizitei.')
+      if (!Object.values(parsed.data).some(Boolean))
+        return fail('Precizează un detaliu al vizitei.')
       const possibleDuplicates = matches(ctx.entries, visit)
       if (possibleDuplicates.length) return { ok: true, created: false, possibleDuplicates }
       const draftId = await createViaButton(ctx)

@@ -951,7 +951,13 @@
   opacity: 0;
 }
 
+.sheet .total {
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .manual {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: 14px;
   padding: 18px;
@@ -980,13 +986,16 @@
   margin-top: -7px;
   line-height: 1.5;
 }
-.manual .register {
+.manual .procedure {
+  min-width: 0;
   display: grid;
   gap: 6px;
   font-weight: 550;
   font-size: 13px;
 }
-.register input {
+.procedure select {
+  text-overflow: ellipsis;
+  color: inherit;
   background: white;
   border: 1px solid #afbfbb;
   border-radius: 9px;

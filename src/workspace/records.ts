@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Visit } from '../visit'
+import { homeVisit, storedVisit, type Visit } from '../visit'
 import {
   canManage,
   editable,
@@ -9,7 +9,6 @@ import {
   newDraft,
   owned,
   readyToConfirm,
-  storedVisit,
   team,
   type Entry,
   type LocalEntry,
@@ -58,7 +57,8 @@ export const saveInput = z.strictObject({
 })
 export type SaveInput = z.infer<typeof saveInput>
 export type Change = z.infer<typeof changeSchema>
-export type Snapshot = { entries: LocalEntry[]; revision: string }
+export type Procedure = { code: string; label: string }
+export type Snapshot = { procedures: Procedure[]; entries: LocalEntry[]; revision: string }
 export type RecordsApi = {
   load: (signal?: AbortSignal) => Promise<Snapshot>
   save: (revision: string, changes: Change[]) => Promise<string>
@@ -112,14 +112,19 @@ export function applyChange(entries: LocalEntry[], change: Change): LocalEntry[]
       )
         return reject()
       draft.revises = original.id
-      draft.visit = { ...original.visit }
-      draft.manual = { ...emptyReview, register: original.manual?.register ?? '' }
+      draft.visit = homeVisit(original.visit)
+      draft.manual = {
+        ...emptyReview,
+        register: original.manual?.register,
+        procedure: original.manual?.procedure,
+      }
     }
     return [draft, ...entries]
   }
   if (!row || !editable(row)) return reject()
   if (change.type === 'visit') {
-    const visit = { ...change.visit }
+    const { date, staff, start } = change.visit
+    const visit = homeVisit({ ...row.visit, date, staff, start })
     if (visit.staff) {
       const people = resolveParticipants(visit.staff)
       if (!people) return reject()

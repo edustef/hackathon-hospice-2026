@@ -15,7 +15,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
-import { kinds, minutes } from '../visit'
+import { kinds, minutes, endLabel } from '../visit'
 import { duration, formatDay, folderLabel, recordLabel, team, type Entry, type View } from './data'
 import { roster } from './roster'
 
@@ -51,7 +51,7 @@ function Time({ row }: { row: Entry }) {
   return (
     <span className="hours">
       {start ?? '—'}
-      {end ? ' – ' + end : ''}
+      {end ? ' – ' + endLabel(row.visit) : ''}
     </span>
   )
 }
@@ -217,7 +217,7 @@ export function VisitProperties({ row }: { row: Entry }) {
             Interval
           </dt>
           <dd>
-            <span>{v.start || '—'}</span> – <span>{v.end || '—'}</span>
+            <span>{v.start || '—'}</span> – <span>{endLabel(v) || '—'}</span>
           </dd>
         </div>
         <div>

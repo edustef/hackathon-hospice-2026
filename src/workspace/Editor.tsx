@@ -13,7 +13,8 @@ import {
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useState, type ReactNode, type RefObject } from 'react'
 import { VisitFields, useVisitForm } from '../VisitFields'
-import { fields, minutes, nextStep, type ReportKey, type Visit } from '../visit'
+import type { Procedure } from './records'
+import { reportFields, homeVisit, minutes, nextStep, type ReportKey, type Visit } from '../visit'
 import { createVisitActions, type Action } from '../voice/tools'
 import {
   editable,
@@ -29,6 +30,7 @@ import {
 
 export function Editor({
   row,
+  procedures,
   inToday,
   pager,
   duplicates,
@@ -44,6 +46,7 @@ export function Editor({
 }: {
   inToday: boolean
   pager: ReactNode
+  procedures: Procedure[]
   row: LocalEntry
   duplicates: Entry[]
   open: (row: Entry) => Promise<void>
@@ -63,7 +66,7 @@ export function Editor({
   useLayoutEffect(() => {
     if (!editing) return
     const action: Action = createVisitActions(
-      () => form.state.values,
+      () => homeVisit(form.state.values),
       setError,
       () => bridge.current === action,
     )
@@ -82,6 +85,7 @@ export function Editor({
   const separate = duplicates.length > 0 && accepted === signature
   const ready = readyToConfirm(row) && (!duplicates.length || separate)
   const manual = row.manual ?? emptyReview
+  const procedure = procedures.find((p) => p.code === manual.procedure)
   const total = minutes(row.visit)
   return (
     <>
@@ -189,7 +193,7 @@ export function Editor({
                     ...keys.filter((k) => k !== key),
                     ...(source === 'agent' ? [key] : []),
                   ])
-                  change({ ...form.state.values })
+                  change(homeVisit(form.state.values))
                 }}
               />
               <p className="hint">
@@ -227,8 +231,8 @@ export function Editor({
                 : duplicates.length && !separate
                   ? 'Verifică fișa găsită înainte de confirmare.'
                   : complete(row.visit)
-                    ? 'Completează secțiunea manuală pentru a confirma vizita.'
-                    : fields.every((key) => row.visit[key]?.trim()) && (total ?? 0) > 0
+                    ? 'Verifică procedura și documentația înainte de confirmare.'
+                    : reportFields.every((key) => row.visit[key]?.trim()) && (total ?? 0) > 0
                       ? 'Verifică numele colegilor.'
                       : nextStep(row.visit)}
             </p>
@@ -239,37 +243,37 @@ export function Editor({
                 <LockKeyhole />
                 Completare manuală
               </h3>
-              <p>Exemplu pentru demo. Doar tu poți completa această secțiune.</p>
-              <label className="register">
-                Număr în registru
-                <input
-                  aria-label="Număr în registru"
-                  inputMode="numeric"
-                  placeholder="ex. 1248"
-                  value={manual.register}
-                  maxLength={6}
+              <label className="procedure">
+                Procedură
+                <select
+                  aria-label="Procedură"
+                  value={manual.procedure ?? ''}
                   onChange={(event) =>
-                    review({ ...manual, register: event.target.value.replace(/\D/g, '') })
+                    review({ ...manual, procedure: event.target.value || undefined })
+                  }
+                >
+                  <option value="">Alege procedura</option>
+                  {procedures.map(({ code, label }) => (
+                    <option key={code} value={code}>
+                      {code} · {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  aria-label="Documentație medicală și câmpuri reglementate"
+                  checked={manual.documentation && manual.regulated}
+                  onChange={(event) =>
+                    review({
+                      ...manual,
+                      documentation: event.target.checked,
+                      regulated: event.target.checked,
+                    })
                   }
                 />
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  aria-label="Documentație medicală"
-                  checked={manual.documentation}
-                  onChange={(event) => review({ ...manual, documentation: event.target.checked })}
-                />
-                Am completat separat documentația medicală.
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  aria-label="Câmpuri reglementate"
-                  checked={manual.regulated}
-                  onChange={(event) => review({ ...manual, regulated: event.target.checked })}
-                />
-                Am completat câmpurile reglementate în formularul Hospice.
+                Am completat separat documentația medicală și câmpurile reglementate.
               </label>
             </section>
           ) : (
@@ -277,9 +281,12 @@ export function Editor({
               <div className="manual" data-agent-hidden="">
                 <h3>
                   <LockKeyhole />
-                  Registru nr. {manual.register}
+                  {procedure ? procedure.code + ' · ' + procedure.label : 'Completare manuală'}
                 </h3>
-                <p>Verificările manuale au fost confirmate.</p>
+                {manual.register && <p>Registru nr. {manual.register}</p>}
+                {manual.documentation && manual.regulated && (
+                  <p>Verificările manuale au fost confirmate.</p>
+                )}
               </div>
             )
           )}

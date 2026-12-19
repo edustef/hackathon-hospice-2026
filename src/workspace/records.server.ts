@@ -1,6 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { seed, storedEntries, type LocalEntry } from './data'
-import { applyChange, type SaveInput, type Snapshot } from './records'
+import { applyChange, type Procedure, type SaveInput, type Snapshot } from './records'
 
 async function database() {
   const { env } = await import('cloudflare:workers')
@@ -40,19 +40,22 @@ async function commit(db: D1Database, previous: Snapshot, entries: LocalEntry[])
 }
 
 async function load(db: D1Database): Promise<Snapshot> {
-  const [meta, rows] = await db.batch<{ revision: string; record: string }>([
+  const [meta, rows, catalog] = await db.batch<{ revision: string; record: string } & Procedure>([
     db.prepare('SELECT revision FROM workspace WHERE id = 1'),
     db.prepare('SELECT record FROM visits ORDER BY position DESC, id'),
+    db.prepare('SELECT code, label FROM procedures ORDER BY code'),
   ])
+  const procedures = catalog.results.map(({ code, label }) => ({ code, label }))
   const revision = meta.results[0].revision
   if (revision !== 'empty')
     return {
       revision,
+      procedures,
       entries: storedEntries.parse(rows.results.map((row) => JSON.parse(row.record))),
     }
   const entries = seed()
-  const initialized = await commit(db, { revision, entries: [] }, entries)
-  return initialized ? { entries, revision: initialized } : load(db)
+  const initialized = await commit(db, { revision, procedures, entries: [] }, entries)
+  return initialized ? { entries, revision: initialized, procedures } : load(db)
 }
 
 export async function readRecords() {
@@ -63,6 +66,14 @@ export async function writeRecords({ revision, changes }: SaveInput) {
   const db = await database()
   const previous = await load(db)
   if (revision !== previous.revision) return null
+  for (const change of changes) {
+    if (
+      change.type === 'review' &&
+      change.manual.procedure &&
+      !previous.procedures.some((p) => p.code === change.manual.procedure)
+    )
+      throw new Error('Procedură necunoscută.')
+  }
   const entries = changes.reduce(applyChange, previous.entries)
   return commit(db, previous, entries)
 }

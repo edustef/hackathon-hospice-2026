@@ -45,7 +45,7 @@ test('a stale client keeps unsaved changes until review, and a clean client sees
   let records = entries
   let version = 0
   const remote: RecordsApi = {
-    load: async () => ({ revision: String(version), entries: records }),
+    load: async () => ({ procedures: [], revision: String(version), entries: records }),
     save: async (revision, actions) => {
       if (revision !== String(version)) throw new Conflict()
       records = actions.reduce(applyChange, records)
@@ -59,9 +59,9 @@ test('a stale client keeps unsaved changes until review, and a clean client sees
   expect(await a.flush()).toBe(true)
   await b.refresh()
   await waitFor(() => expect(b.snapshot().entries[0].visit).toEqual(visit))
-  b.change({ ...edit, visit: { ...visit, end: '16:00' } })
+  b.change({ ...edit, visit: { ...visit, start: '14:30', end: '16:00' } })
   await b.flush()
-  a.change({ ...edit, visit: { ...visit, end: '17:00' } })
+  a.change({ ...edit, visit: { ...visit, start: '15:30', end: '17:00' } })
   expect(await a.flush()).toBe(false)
   await a.refresh()
   expect(a.snapshot()).toMatchObject({ problem: 'conflict', saved: false })
@@ -70,7 +70,7 @@ test('a stale client keeps unsaved changes until review, and a clean client sees
 })
 
 test('a delayed refresh cannot clobber edits, retries preserve order and a failed confirmation never moves the row', async () => {
-  let stored = { entries, revision: '1' }
+  let stored = { procedures: [], entries, revision: '1' }
   const load = async () => stored
   let resolve!: (value: Awaited<ReturnType<typeof load>>) => void
   const pending = new Promise<Awaited<ReturnType<typeof load>>>((done) => {
@@ -80,7 +80,7 @@ test('a delayed refresh cannot clobber edits, retries preserve order and a faile
     .fn<RecordsApi['save']>()
     .mockRejectedValueOnce(new Error())
     .mockImplementationOnce(async (_, actions) => {
-      stored = { entries: actions.reduce(applyChange, entries), revision: '3' }
+      stored = { procedures: [], entries: actions.reduce(applyChange, entries), revision: '3' }
       return stored.revision
     })
     .mockRejectedValueOnce(new Error())
@@ -93,7 +93,7 @@ test('a delayed refresh cannot clobber edits, retries preserve order and a faile
   })
   const refreshing = store.snapshot().refresh()
   store.change(edit)
-  resolve({ entries, revision: '2' })
+  resolve({ procedures: [], entries, revision: '2' })
   await act(async () => {
     await refreshing
   })
@@ -103,7 +103,7 @@ test('a delayed refresh cannot clobber edits, retries preserve order and a faile
   store.change({
     type: 'review',
     id: draft.id,
-    manual: { register: '1', regulated: true, documentation: true },
+    manual: { procedure: 'HC41', register: '1', regulated: true, documentation: true },
   })
   expect(await store.flush()).toBe(true)
   expect(save.mock.calls[1][0]).toBe('1')
@@ -138,7 +138,7 @@ test('server mutations enforce ownership, human review and duplicate acknowledge
     ...draft,
     id,
     visit,
-    manual: { register: '2', documentation: true, regulated: true },
+    manual: { procedure: 'HC41', register: '2', documentation: true, regulated: true },
   }
   const list = [copy, ...entries]
   expect(() => applyChange(list, { type: 'confirm', id, separate: false })).toThrow()
@@ -172,7 +172,7 @@ test('the loader cache is reused and edits during a save drain in revision order
   const first = new Promise<void>((resolve) => {
     release = resolve
   })
-  const load = vi.fn(async () => ({ entries: records, revision }))
+  const load = vi.fn(async () => ({ procedures: [], entries: records, revision }))
   const save = vi.fn<RecordsApi['save']>(async (base, actions) => {
     if (base === '1') await first
     records = actions.reduce(applyChange, records)
@@ -184,7 +184,7 @@ test('the loader cache is reused and edits during a save drain in revision order
   store.change(edit)
   const saving = store.snapshot().flush()
   await waitFor(() => expect(save).toHaveBeenCalledOnce())
-  const later = { ...edit, visit: { ...visit, end: '17:00' } }
+  const later = { ...edit, visit: { ...visit, start: '15:30', end: '17:00' } }
   store.change(later)
   await store.refresh()
   expect(load).toHaveBeenCalledTimes(1)
@@ -207,7 +207,7 @@ test('the loader cache is reused and edits during a save drain in revision order
 test('confirmation drains edits first and refreshes the workspace only after the commit', async () => {
   let records = entries
   let revision = '1'
-  const load = vi.fn(async () => ({ entries: records, revision }))
+  const load = vi.fn(async () => ({ procedures: [], entries: records, revision }))
   const save = vi.fn<RecordsApi['save']>(async (base, changes) => {
     if (base !== revision) throw new Conflict()
     records = changes.reduce(applyChange, records)
@@ -219,7 +219,7 @@ test('confirmation drains edits first and refreshes the workspace only after the
   store.change({
     type: 'review',
     id: draft.id,
-    manual: { register: '123', regulated: true, documentation: true },
+    manual: { procedure: 'HC41', register: '123', regulated: true, documentation: true },
   })
   window.dispatchEvent(new Event('focus'))
   expect(load).toHaveBeenCalledOnce()

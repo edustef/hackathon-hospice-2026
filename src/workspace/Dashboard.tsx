@@ -620,7 +620,7 @@ export function Help() {
         </p>
         <h2>Ce îi pot cere asistentului?</h2>
         <p>
-          Încearcă „Am terminat la 14:45”, „Arată-mi vizitele mele de săptămâna asta” sau „Înapoi la
+          Încearcă „Am început la 14:45”, „Arată-mi vizitele mele de săptămâna asta” sau „Înapoi la
           ciornă”. Poți scrie sau vorbi. Oprește vocea asistentului dacă vrei să dictezi fără
           întreruperi.
         </p>

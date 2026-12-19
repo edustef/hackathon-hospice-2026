@@ -3,10 +3,10 @@ export { shift, seed } from './seed'
 import { z } from 'zod'
 import {
   blank,
-  changes,
-  extraFields,
-  reportChanges,
-  fields,
+  homeVisit,
+  reportFields,
+  storedVisit,
+  finish,
   kinds,
   minutes,
   today,
@@ -97,25 +97,28 @@ export const locationSchema = filters
   })
 export type View = z.infer<typeof locationSchema>
 export const manualSchema = z.strictObject({
-  register: z.string().regex(/^\d{0,6}$/),
+  register: z
+    .string()
+    .regex(/^\d{0,6}$/)
+    .optional(),
+  procedure: z
+    .string()
+    .regex(/^HC(?:[45]\d|6[0-4])$/)
+    .optional(),
   documentation: z.boolean(),
   regulated: z.boolean(),
 })
 export type ManualReview = z.infer<typeof manualSchema>
-export const emptyReview: ManualReview = { register: '', documentation: false, regulated: false }
+export const emptyReview: ManualReview = { documentation: false, regulated: false }
 export function readyToConfirm(row: LocalEntry) {
   return (
     editable(row) &&
     complete(row.visit) &&
-    !!row.manual?.register &&
+    !!row.manual?.procedure &&
     row.manual.documentation &&
     row.manual.regulated
   )
 }
-export const storedVisit = changes
-  .extend({ staff: z.string().max(100).nullable() })
-  .required()
-  .extend(extraFields)
 export const storedEntries = z.array(
   z
     .strictObject({
@@ -128,6 +131,7 @@ export const storedEntries = z.array(
     .transform((entry) => {
       // Preserve drafts saved in an earlier build without retaining draft folders.
       if (!entry.confirmed) {
+        entry.visit = homeVisit(entry.visit)
         delete entry.folder
         delete entry.movedAt
       }
@@ -136,8 +140,10 @@ export const storedEntries = z.array(
 )
 export function complete(visit: Visit) {
   return (
-    fields.every((key) => visit[key]?.trim()) &&
-    reportChanges.safeParse(visit).success &&
+    reportFields.every((key) => visit[key]?.trim()) &&
+    storedVisit.safeParse(visit).success &&
+    visit.kind === kinds[0] &&
+    visit.end === finish(visit.start) &&
     (minutes(visit) ?? 0) > 0 &&
     team(visit).length > 0
   )

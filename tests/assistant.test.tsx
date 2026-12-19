@@ -189,10 +189,10 @@ test('muting playback keeps dictation active and hanging up only stops the call'
         ).toBe(true),
       )
     }
-    await respond('correction', { draftId: 'V105', end: '14:45' })
+    await respond('correction', { draftId: 'V105', start: '14:45' })
     expect(action).toHaveBeenCalledExactlyOnceWith('update_visit', {
       draftId: 'V105',
-      end: '14:45',
+      start: '14:45',
     })
     fireEvent.click(screen.getByLabelText('Oprește microfonul'))
     expect(track.enabled).toBe(false)

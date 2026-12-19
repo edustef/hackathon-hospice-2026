@@ -49,7 +49,7 @@ test('delegated calls run once only after the backend completes', async () => {
         type: 'function_call',
         name: 'update_visit',
         call_id: '1',
-        arguments: '{"end":"14:45"}',
+        arguments: '{"start":"14:45"}',
       },
     },
   }
@@ -57,7 +57,7 @@ test('delegated calls run once only after the backend completes', async () => {
   await receive(call)
   expect(change).not.toHaveBeenCalled()
   await receive({ ...call, event: { type: 'response.completed' } })
-  expect(change).toHaveBeenCalledExactlyOnceWith('update_visit', { end: '14:45' })
+  expect(change).toHaveBeenCalledExactlyOnceWith('update_visit', { start: '14:45' })
   expect(send.mock.calls).toEqual([
     [
       {
@@ -129,7 +129,7 @@ test('both voice and delegated reasoning start with the open draft and reject pr
     kind: 'La domiciliu',
     staff: 'Ana',
     start: '14:00',
-    end: null,
+    end: '15:30',
   }
   const send = (extra = {}) =>
     exchange(
