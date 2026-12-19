@@ -1,7 +1,9 @@
 import { monitorCall } from './activity'
+import { describeScreen, greeting, type Screen } from './screen'
 import type { Action } from './tools'
 
 type Callbacks = {
+  screen: () => Screen
   action: Action
   started: () => void
   caption: (role: 'user' | 'assistant', text: string, start?: number, end?: number) => void
@@ -88,6 +90,7 @@ export function startCall(
   let waveform: ReturnType<typeof monitorCall>
   let closed = false
   let started = false
+  let lastScreen = ''
   const timeout = setTimeout(() => close('Conectarea a durat prea mult. Încearcă din nou.'), 30000)
 
   function send(event: object) {
@@ -152,7 +155,9 @@ export function startCall(
       return
     }
     switch (event.type) {
-      case 'session.started':
+      case 'session.started': {
+        const screen = callbacks.screen()
+        lastScreen = describeScreen(screen)
         clearTimeout(timeout)
         started = true
         mute(micOff)
@@ -163,11 +168,26 @@ export function startCall(
           content:
             'Earlier messages for context only. Do not continue old tasks: ' +
             JSON.stringify(history) +
-            ' If the caller has not spoken, say only “Bună, te ascult.” in their language and wait. No questions or actions. If they are already speaking, listen instead.',
+            '\n' +
+            lastScreen +
+            `\nIf the caller has not spoken, say only “${greeting(screen, 'voice')}” in their language and wait. No questions or actions. If they are already speaking, listen instead.`,
         })
         break
+      }
       case 'session.input_transcript.delta':
       case 'session.output_transcript.delta':
+        // Refresh on speech, so navigation or editing alone never starts a reply.
+        if (event.type === 'session.input_transcript.delta' && event.delta) {
+          const screen = describeScreen(callbacks.screen())
+          if (screen !== lastScreen) {
+            lastScreen = screen
+            send({
+              type: 'session.thinking.append',
+              delegation_id: null,
+              content: screen + '\nSilent context update only. Listen to the caller.',
+            })
+          }
+        }
         // Some WebRTC streams omit audioLevel. Captions follow the spoken output.
         if (event.type === 'session.output_transcript.delta' && event.delta)
           lastVoice = performance.now()
@@ -226,7 +246,7 @@ export function startCall(
       const res = await fetch('/api/live', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sdp: offer.sdp }),
+        body: JSON.stringify({ sdp: offer.sdp, screen: callbacks.screen() }),
         signal: controller.signal,
       })
       const answer = await res.json()
@@ -246,11 +266,13 @@ export function startCall(
     mute,
     message(text: string) {
       if (!started || closed || channel.readyState !== 'open') return false
+      lastScreen = describeScreen(callbacks.screen())
       send({
         type: 'session.thinking.append',
         delegation_id: null,
         content:
-          'The caller typed ' +
+          lastScreen +
+          '\nThe caller typed ' +
           JSON.stringify(text) +
           '. Delegate any visit requests as usual and reply aloud now.',
       })

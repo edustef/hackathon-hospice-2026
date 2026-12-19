@@ -967,10 +967,17 @@ test('typed chat corrects the open draft and returns only administrative details
   click('Trimite mesajul')
   await screen.findByText('Am corectat ora.', {}, { timeout: 3000 })
   expect(post).toHaveBeenCalledTimes(2)
+  const first = String(post.mock.calls[0][1].body)
+  expect(first).not.toMatch(/987654|manual|V106/)
+  expect(JSON.parse(first).screen).toMatchObject({
+    page: 'drafts',
+    record: { status: 'draft', id: 'V105', visit: { start: '14:00', end: null } },
+  })
   const [url, options] = post.mock.calls[1]
   expect(url).toBe('/api/workspace')
   const body = String(options.body)
   expect(body).not.toContain('987654')
+  expect(JSON.parse(body).screen.record.visit.end).toBe('14:45')
   expect(JSON.parse(JSON.parse(body).steps[0].output)).toMatchObject({ ok: true, saved: true })
   expect(stored.find((row) => row.id === draft.id)).toMatchObject({
     confirmed: false,
@@ -978,4 +985,26 @@ test('typed chat corrects the open draft and returns only administrative details
     manual: draft.manual,
   })
   expect(startCall).not.toHaveBeenCalled()
+})
+
+test('a call starts on the visible draft and tracks the latest view without reopening earlier records', async () => {
+  const draft = stored.find((row) => row.id === 'V105')!
+  draft.manual = { register: '987654', regulated: false, documentation: true }
+  const run = await connect({ id: draft.id })
+  const [{ screen: current }] = vi.mocked(startCall).mock.calls[0]
+  expect(screen.getByText('Bună! Am ciorna în față. Te ascult.')).toBeTruthy()
+  expect(current()).toMatchObject({
+    page: 'today',
+    record: { id: 'V105', status: 'draft', visit: { start: '14:00' } },
+  })
+  expect(JSON.stringify(current())).not.toMatch(/manual|987654|V106/)
+  await run('open_row', { list: 'drafts', index: 2 })
+  expect(current().record?.id).toBe('V106')
+  expect(await run('update_visit', { draftId: draft.id, end: '14:45' })).toMatchObject({
+    ok: false,
+  })
+  await run('navigate', { page: 'reports', period: 'month', staff: 'Ana' })
+  expect(current()).toEqual({ page: 'reports', filters: { period: 'month', staff: 'Ana' } })
+  expect(startCall).toHaveBeenCalledOnce()
+  expect(stored.filter((row) => !row.confirmed)).toHaveLength(3)
 })

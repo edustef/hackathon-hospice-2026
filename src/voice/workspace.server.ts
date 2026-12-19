@@ -1,12 +1,14 @@
 import { z } from 'zod'
 import { commands, workspaceGuidance } from '../workspace/commands'
-import { guidance, timeRule } from './guidance'
+import { describeScreen, screenSchema } from './screen'
+import { guidance, screenGuidance, timeRule } from './guidance'
 import { today } from '../visit'
 import { configured, sameOrigin } from './session.server'
 import { workspaceTools } from './workspaceTools'
 
 const commandName = z.enum(Object.keys(commands) as (keyof typeof commands)[])
 const input = z.strictObject({
+  screen: screenSchema.optional(),
   messages: z
     .array(
       z.strictObject({ role: z.enum(['user', 'assistant']), content: z.string().min(1).max(2000) }),
@@ -31,7 +33,7 @@ export async function workspaceChat(request: Request) {
   const parsed = input.safeParse(await request.json().catch(() => null))
   if (!parsed.success || parsed.data.messages.at(-1)?.role !== 'user')
     return fail(400, 'Mesaj invalid.')
-  const { messages, steps } = parsed.data
+  const { messages, steps, screen } = parsed.data
   try {
     const response = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST',
@@ -43,7 +45,9 @@ export async function workspaceChat(request: Request) {
         model: 'gpt-6-luna',
         store: false,
         instructions: `Today in Romania is ${today()}. ${guidance} ${timeRule} ${workspaceGuidance}
-Use tools to check the current screen before acting on a previous draft. Respond concisely in the user's language using plain text without Markdown.`,
+${screenGuidance}
+${screen ? describeScreen(screen) : 'Read the current workspace before acting.'}
+Respond concisely in the user's language using plain text without Markdown.`,
         input: [
           ...messages,
           ...steps.flatMap(({ name, arguments: args, call_id, output }) => [

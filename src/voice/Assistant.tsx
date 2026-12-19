@@ -1,5 +1,5 @@
 import { useActivity } from './activity'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Input } from '@ui-sdk/react/input'
 import { Toggle } from '@ui-sdk/react/toggle'
 import { useFloatingPanel } from './useFloatingPanel'
@@ -14,6 +14,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
+import { greeting, type Screen } from './screen'
 import { startCall } from './live'
 import type { Action } from './tools'
 
@@ -26,7 +27,8 @@ type Message = {
 type Props = {
   action: Action
   notice: (message: string) => void
-  workspace: () => string
+  screen: Screen
+  changeKey: () => string
   confirming?: boolean
 }
 
@@ -34,7 +36,12 @@ function context(messages: Message[]) {
   return messages.slice(-10).map(({ role, content }) => ({ role, content: content.slice(-2000) }))
 }
 
-export function Assistant({ action, notice, workspace, confirming }: Props) {
+export function Assistant({ action, notice, screen, changeKey, confirming }: Props) {
+  // The microphone prompt and multi-step chat can both outlive the initial view.
+  const currentScreen = useRef(screen)
+  useLayoutEffect(() => {
+    currentScreen.current = screen
+  }, [screen])
   const [open, setOpen] = useState(false)
   const [leaving, setLeaving] = useState(false)
   useEffect(() => {
@@ -115,6 +122,7 @@ export function Assistant({ action, notice, workspace, confirming }: Props) {
       }
       call.current = startCall(
         {
+          screen: () => currentScreen.current,
           action: activity.run,
           level: activity.level,
           thinking: activity.setThinking,
@@ -172,11 +180,11 @@ export function Assistant({ action, notice, workspace, confirming }: Props) {
     try {
       const steps: object[] = []
       for (let i = 0; i <= 6; i++) {
-        const before = workspace()
+        const before = changeKey()
         const res = await fetch('/api/workspace', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ messages: context(next), steps }),
+          body: JSON.stringify({ screen: currentScreen.current, messages: context(next), steps }),
           signal: AbortSignal.timeout(35000),
         })
         const answer = await res.json()
@@ -191,7 +199,7 @@ export function Assistant({ action, notice, workspace, confirming }: Props) {
           setMessages([...next, { role: 'assistant', content: answer.reply }])
           return
         }
-        if (before !== workspace()) {
+        if (before !== changeKey()) {
           setError('Pagina sau fișa s-a schimbat între timp. Verifică și retrimite mesajul.')
           setText(content)
           setMessages(messages)
@@ -308,7 +316,7 @@ export function Assistant({ action, notice, workspace, confirming }: Props) {
       {(open || leaving) && (
         <div className="assistant-body" inert={!open} aria-hidden={!open || undefined}>
           <div className="thread" ref={thread} aria-live="polite">
-            {!messages.length && <p>Bună! Cu ce te pot ajuta?</p>}
+            {!messages.length && <p>{greeting(screen, active ? 'voice' : 'chat')}</p>}
             {messages.map((m, i) => (
               <p key={i} data-role={m.role}>
                 <span className="sr-only">{m.role === 'user' ? 'Tu' : 'Asistent'} · </span>

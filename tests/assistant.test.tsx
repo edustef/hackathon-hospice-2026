@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { screenFor, type Screen } from '../src/voice/screen'
+import { seed } from '../src/workspace/data'
 import { Assistant } from '../src/voice/Assistant'
 
 function renderAssistant() {
   const action = vi.fn(async (_name: string, _args: unknown) => ({ ok: true }))
-  render(<Assistant action={action} notice={vi.fn()} workspace={() => 'V105'} />)
-  return action
+  const panel = (view: Screen) => (
+    <Assistant action={action} notice={vi.fn()} changeKey={() => 'V105'} screen={view} />
+  )
+  const { rerender } = render(panel({ page: 'today' }))
+  return { action, navigate: (view: Screen) => rerender(panel(view)) }
 }
 
 afterEach(() => {
@@ -27,14 +32,20 @@ test('missing configuration does not request the microphone', async () => {
 
 test('muting playback keeps dictation active and hanging up only stops the call', async () => {
   const track = { enabled: true, stop: vi.fn() }
+  let allow!: () => void
+  const permission = new Promise<void>((resolve) => {
+    allow = resolve
+  })
   const original = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices')
   Object.defineProperty(navigator, 'mediaDevices', {
     configurable: true,
     value: {
-      getUserMedia: async () => ({
-        getAudioTracks: () => [track],
-        getTracks: () => [track],
-      }),
+      getUserMedia: vi.fn(async () =>
+        permission.then(() => ({
+          getAudioTracks: () => [track],
+          getTracks: () => [track],
+        })),
+      ),
     },
   })
   const audio = { muted: false, play: vi.fn(async () => {}), pause: vi.fn() }
@@ -73,12 +84,22 @@ test('muting playback keeps dictation active and hanging up only stops the call'
   )
   const emit = (message: object) => channel.onmessage!({ data: JSON.stringify(message) })
   try {
-    const action = renderAssistant()
+    const { action, navigate } = renderAssistant()
     fireEvent.click(screen.getByLabelText('Deschide conversația'))
     fireEvent.click(screen.getByRole('button', { name: 'Începe apelul' }))
+    await waitFor(() => expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalled())
+    navigate(screenFor({ page: 'drafts', id: 'V106' }, seed()[5]))
+    allow()
     await waitFor(() => expect(peer.setRemoteDescription).toHaveBeenCalled())
+    const offer = JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body))
+    expect(offer.screen.record.id).toBe('V106')
+    navigate(screenFor({ id: 'V105' }, seed()[4]))
     await act(async () => emit({ type: 'session.started' }))
-    expect(channel.send).toHaveBeenLastCalledWith(expect.stringContaining('Bună, te ascult.'))
+    const opening = JSON.parse(channel.send.mock.calls.at(-1)![0]).content
+    expect(opening).toContain('Bună! Am ciorna în față. Te ascult.')
+    expect(opening).toContain('V105')
+    expect(opening).not.toContain('V106')
+    expect(action).not.toHaveBeenCalled()
     expect(channel.send.mock.calls.flat().join('')).not.toContain('În ce zi a avut loc vizita?')
     fireEvent.click(screen.getByLabelText('Oprește vocea asistentului'))
     expect(audio.muted).toBe(true)
@@ -101,11 +122,16 @@ test('muting playback keeps dictation active and hanging up only stops the call'
       }),
     )
     expect(panel.dataset.activity).toBe('listening')
+    const sent = channel.send.mock.calls.length
+    navigate(screenFor({ page: 'reports' }))
+    expect(channel.send).toHaveBeenCalledTimes(sent)
     await act(async () => {
       emit({ type: 'session.output_transcript.delta', delta: 'Bună', start_ms: 200, end_ms: 550 })
       emit({ type: 'session.output_transcript.delta', delta: ' ziua!', start_ms: 560, end_ms: 850 })
       emit({ type: 'session.input_transcript.delta', delta: 'Salut!', start_ms: 900, end_ms: 1500 })
     })
+    expect(channel.send).toHaveBeenCalledTimes(sent + 1)
+    expect(channel.send).toHaveBeenLastCalledWith(expect.stringContaining('Screen data (Rapoarte)'))
     expect(screen.getByText('Bună ziua!')).toBeTruthy()
     expect(screen.getByText('Salut!')).toBeTruthy()
     await act(async () =>
@@ -116,11 +142,13 @@ test('muting playback keeps dictation active and hanging up only stops the call'
         end_ms: 2500,
       }),
     )
+    navigate(screenFor({ id: 'V105' }, seed()[4]))
     fireEvent.input(screen.getByLabelText('Mesaj pentru asistent'), {
       target: { value: 'Am fost azi.' },
     })
     fireEvent.click(screen.getByLabelText('Trimite mesajul'))
     expect(channel.send).toHaveBeenLastCalledWith(expect.stringContaining('Am fost azi.'))
+    expect(channel.send).toHaveBeenLastCalledWith(expect.stringContaining('V105'))
     await act(async () =>
       emit({
         type: 'session.output_transcript.delta',
@@ -162,7 +190,10 @@ test('muting playback keeps dictation active and hanging up only stops the call'
       )
     }
     await respond('correction', { draftId: 'V105', end: '14:45' })
-    expect(action).toHaveBeenCalledExactlyOnceWith('update_visit', { draftId: 'V105', end: '14:45' })
+    expect(action).toHaveBeenCalledExactlyOnceWith('update_visit', {
+      draftId: 'V105',
+      end: '14:45',
+    })
     fireEvent.click(screen.getByLabelText('Oprește microfonul'))
     expect(track.enabled).toBe(false)
     fireEvent.click(screen.getByLabelText('Închide'))

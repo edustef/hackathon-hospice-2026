@@ -23,7 +23,7 @@ The Cloudflare Worker uses a local D1 database. The first read populates it with
 ## Try a visit
 
 1. Open **Ciorne** and choose the sample home visit starting at 14:00 with Eduard and Andrei. On a fresh database this is today's draft.
-2. Open the assistant, then type or say “Am terminat la trei după-amiază.” Correct it with “De fapt, am terminat la 14:45.” Check that the duration changes from 60 to 45 minutes. You can also enter the times directly.
+2. Open the assistant. It greets you with the draft already in context. Type or say “Am terminat la trei după-amiază.” Correct it with “De fapt, am terminat la 14:45.” Check that the duration changes from 60 to 45 minutes. You can also enter the times directly.
 3. End the call and wait for **Ciornă salvată**. Check **Rapoarte** for the visit date. The draft stays out of the totals.
 4. Reopen the draft, review the details and use a fictional register number and the two manual acknowledgements to simulate completion of the separate paperwork. Press **Confirmă vizita**.
 5. Check **Vizite** and **Rapoarte** again. The visit counts once overall and appears for each participant. A confirmed correction replaces the original.
@@ -31,6 +31,8 @@ The Cloudflare Worker uses a local D1 database. The first read populates it with
 ## How it works
 
 TanStack Start loads the workspace through TanStack Query. Server functions validate changes and check the D1 revision to prevent stale saves. Other tabs refresh on focus. If a conflict appears, preserve any unsaved edits before reloading.
+
+When you send a message or start a call, the app shares the current page, structured filters and the open record’s administrative details with OpenAI. The screen context excludes manual review, free-text search and other records. A draft opened from **Azi** is the active draft. Switching to another screen updates context for the next message or spoken turn.
 
 Chat and voice share a set of validated actions. The assistant can navigate and update an open draft through UI SDK. Manual review and confirmation are hidden from those actions. The app sends chat context and relevant tool results to OpenAI. Calls use browser WebRTC. The app keeps the conversation in tab memory and stores visit records in D1.
 

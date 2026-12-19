@@ -117,3 +117,40 @@ test('dashboard sessions expose only scoped navigation and administrative edit t
   ).toContain('draftId')
   expect(tools[1].parameters.properties.page.enum).not.toContain('confirm')
 })
+
+test('both voice and delegated reasoning start with the open draft and reject protected fields', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'fake-test-only')
+  const post = vi.fn(async (_url: string, _init: RequestInit) =>
+    Response.json({ session: { id: 'fake' }, transport: { sdp: 'answer' } }),
+  )
+  vi.stubGlobal('fetch', post)
+  const visit = {
+    date: '2026-12-19',
+    kind: 'La domiciliu',
+    staff: 'Ana',
+    start: '14:00',
+    end: null,
+  }
+  const send = (extra = {}) =>
+    exchange(
+      new Request(offer(), {
+        body: JSON.stringify({
+          sdp: 'v=0',
+          screen: {
+            page: 'today',
+            record: { id: 'V105', status: 'draft', visit: { ...visit, ...extra } },
+          },
+        }),
+      }),
+    )
+  expect((await send({ register: '123' })).status).toBe(400)
+  expect(post).not.toHaveBeenCalled()
+  expect((await send()).status).toBe(200)
+  const { session } = JSON.parse(String(post.mock.calls[0][1].body))
+  for (const instructions of [session.instructions, session.delegation.responses.instructions]) {
+    expect(instructions).toContain('Screen data (Azi)')
+    expect(instructions).toContain('"id":"V105"')
+    expect(instructions).toContain('"status":"draft"')
+    expect(instructions).toContain('"start":"14:00"')
+  }
+})

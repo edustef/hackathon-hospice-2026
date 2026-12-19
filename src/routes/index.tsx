@@ -5,6 +5,7 @@ import { Button } from '@ui-sdk/react/button'
 import { createControls } from '../workspace/controls'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { screenFor } from '../voice/screen'
 import { Assistant } from '../voice/Assistant'
 import { recordsOptions, useRecords } from '../workspace/useRecords'
 import { matches, type RecordsApi } from '../workspace/records'
@@ -277,7 +278,8 @@ export function Workspace({
       </div>
       <Assistant
         confirming={management.pending.length > 0}
-        workspace={() =>
+        screen={screenFor(view, row)}
+        changeKey={() =>
           JSON.stringify([
             state.current.view,
             state.current.entries.find((e) => e.id === state.current.view.id),
