@@ -20,6 +20,10 @@ Run `npm run dev` and open [localhost:3000](http://localhost:3000). Allow microp
 
 The Cloudflare Worker uses a local D1 database. Run `npm run db:local` again after pulling new migrations. D1 holds the procedure catalog, role requirements and two administrative prompts per code. The first read populates fictional visits and drafts. The database ID in the checked-in configuration is a placeholder. No Cloudflare login or remote database is needed for local use.
 
+## Reset the local demo
+
+After applying the migrations, run `npm run db:reseed` to clear all local visits and drafts across demo profiles, including archived and deleted visits. Save a backup first if you need those records. Reload the app to create fresh examples dated relative to today in Romania. The patient and procedure tables stay intact.
+
 ## Try a visit
 
 1. Open **Ciorne** as Eduard. Choose V105 and say “De fapt, am început la 14:15.” The home visit ends at 15:45. Chat and voice can fill the date, team, start, patient, locality, procedure codes, blood pressure, pulse, oxygen saturation and notes.
