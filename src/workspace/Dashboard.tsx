@@ -690,7 +690,8 @@ export function Help() {
         <p>
           Alege „Vizită nouă” sau deschide asistentul și spune „Am fost azi cu Andrei la domiciliu,
           de la ora 14”. Aplicația calculează automat cele 90 de minute și salvează ciorna în contul
-          tău.
+          tău. Vizita trebuie să se încheie până la 16:00, deci poate începe cel târziu la 14:30.
+          Niciun membru al echipei nu poate avea două vizite în același timp.
         </p>
         <h2>Cum schimb rolul?</h2>
         <p>
@@ -699,7 +700,7 @@ export function Help() {
         </p>
         <h2>Ce îi pot cere asistentului?</h2>
         <p>
-          Încearcă „Am început la 14:45”, „Arată-mi vizitele mele de săptămâna asta” sau „Înapoi la
+          Încearcă „Am început la 14:15”, „Arată-mi vizitele mele de săptămâna asta” sau „Înapoi la
           ciornă”. Poți scrie sau vorbi. Oprește vocea asistentului dacă vrei să dictezi fără
           întreruperi.
         </p>

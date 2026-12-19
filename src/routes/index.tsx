@@ -1,3 +1,4 @@
+import { scheduleError } from '../workspace/schedule'
 import { DeleteDialog } from '../workspace/Management'
 import { useManagement } from '../workspace/useManagement'
 import { MousePointer2 } from 'lucide-react'
@@ -99,7 +100,11 @@ export function Workspace({
   const row = entries.find((e) => e.id === view.id)
   const flagged = new Set(
     entries
-      .filter((entry) => editable(entry, actor) && hasProcedureError(entry, procedures))
+      .filter(
+        (entry) =>
+          editable(entry, actor) &&
+          (hasProcedureError(entry, procedures) || scheduleError(entries, entry.visit, entry)),
+      )
       .map((entry) => entry.id),
   )
   const home = isToday(view)
@@ -281,6 +286,7 @@ export function Workspace({
                   management={management}
                   saved={saved}
                   failed={!!problem}
+                  scheduleIssue={editable(row, actor) ? scheduleError(entries, row.visit, row) : ''}
                   duplicates={editable(row, actor) ? matches(entries, row.visit, row, actor) : []}
                   open={(item) => go(recordDestination(view, item))}
                   change={(visit) => change({ type: 'visit', id: row.id, visit })}

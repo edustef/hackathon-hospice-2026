@@ -36,7 +36,7 @@ export function seed(day = today()): LocalEntry[] {
   add(0, 'Eduard, Elena', '12:00', 'HC49')
   add(0, 'Eduard, Andrei', '14:00', null, false)
   // Two deliberately incompatible teams for the draft review demo.
-  add(-1, 'Eduard', '16:30', 'HC40', false)
+  add(-1, 'Eduard', '11:00', 'HC40', false)
   add(-2, 'Ana, Eduard', '11:00', ['HC61', 'HC40'], false)
   const teams = [
     ['Andrei, Elena', 'HC49'],

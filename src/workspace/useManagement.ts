@@ -1,3 +1,4 @@
+import { restoreError } from './schedule'
 import type { Change } from './records'
 import { useLayoutEffect, useState } from 'react'
 import {
@@ -77,6 +78,13 @@ export function useManagement(
         : operation === 'archive' && rows.some((r) => r.folder)
     )
       return false
+    if (operation === 'restore') {
+      const error = restoreError(entries, rows)
+      if (error) {
+        notice(error)
+        return false
+      }
+    }
     if (operation === 'trash') {
       select(ids)
       ask(ids)

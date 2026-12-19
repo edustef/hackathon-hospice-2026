@@ -34,6 +34,7 @@ export function Editor({
   procedures,
   inToday,
   pager,
+  scheduleIssue,
   duplicates,
   open,
   review,
@@ -49,6 +50,7 @@ export function Editor({
   pager: ReactNode
   procedures: Procedure[]
   row: LocalEntry
+  scheduleIssue: string
   duplicates: Entry[]
   open: (row: Entry) => Promise<void>
   review: (value: ManualReview) => void
@@ -93,7 +95,9 @@ export function Editor({
   })
   const mismatch = hasProcedureError(row, procedures)
   const ready =
-    readyToConfirm(row, procedures, management.actor) && (!duplicates.length || separate)
+    !scheduleIssue &&
+    readyToConfirm(row, procedures, management.actor) &&
+    (!duplicates.length || separate)
   const total = minutes(row.visit)
   return (
     <>
@@ -143,7 +147,7 @@ export function Editor({
               formatDay(row.visit.date, true)
             ) : saved ? (
               <>
-                <CheckCheck /> Ciornă salvată {mismatch && <ReviewBadge />}
+                <CheckCheck /> Ciornă salvată {(mismatch || scheduleIssue) && <ReviewBadge />}
               </>
             ) : failed ? (
               'Modificări nesalvate'
@@ -172,15 +176,17 @@ export function Editor({
               {item.confirmed ? 'Deschide vizita' : 'Deschide ciorna'} {item.id}
             </Button>
           ))}
-          <label data-agent-hidden="">
-            <input
-              type="checkbox"
-              aria-label="Este o vizită separată"
-              checked={separate}
-              onChange={(event) => accept(event.target.checked ? signature : '')}
-            />
-            Este o vizită separată
-          </label>
+          {!scheduleIssue && (
+            <label data-agent-hidden="">
+              <input
+                type="checkbox"
+                aria-label="Este o vizită separată"
+                checked={separate}
+                onChange={(event) => accept(event.target.checked ? signature : '')}
+              />
+              Este o vizită separată
+            </label>
+          )}
         </section>
       )}
       <div className="columns editor">
@@ -204,6 +210,11 @@ export function Editor({
                   change(homeVisit(form.state.values))
                 }}
               />
+              {scheduleIssue && (
+                <p className="error" role="alert" id="schedule-error">
+                  {scheduleIssue}
+                </p>
+              )}
               <ProcedureFields row={row} catalog={procedures} review={review} />
               <VisitNotes
                 procedures={selected}
@@ -240,15 +251,17 @@ export function Editor({
           </h2>
           {editing && (
             <p aria-live="polite">
-              {ready
-                ? 'Verifică datele înainte de confirmare. După confirmare, vizita intră în rapoarte.'
-                : duplicates.length && !separate
-                  ? 'Verifică fișa găsită înainte de confirmare.'
-                  : complete(row.visit)
-                    ? 'Verifică procedurile și documentația înainte de confirmare.'
-                    : reportFields.every((key) => row.visit[key]?.trim()) && (total ?? 0) > 0
-                      ? 'Verifică numele colegilor.'
-                      : nextStep(row.visit)}
+              {scheduleIssue
+                ? 'Verifică intervalul vizitei înainte de confirmare.'
+                : ready
+                  ? 'Verifică datele înainte de confirmare. După confirmare, vizita intră în rapoarte.'
+                  : duplicates.length && !separate
+                    ? 'Verifică fișa găsită înainte de confirmare.'
+                    : complete(row.visit)
+                      ? 'Verifică procedurile și documentația înainte de confirmare.'
+                      : reportFields.every((key) => row.visit[key]?.trim()) && (total ?? 0) > 0
+                        ? 'Verifică numele colegilor.'
+                        : nextStep(row.visit)}
             </p>
           )}
           {editing ? (
@@ -302,6 +315,7 @@ export function Editor({
               <button
                 data-agent-hidden=""
                 className="primary"
+                aria-describedby={scheduleIssue ? 'schedule-error' : undefined}
                 disabled={!ready}
                 onClick={() => confirm(separate)}
               >

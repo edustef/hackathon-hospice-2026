@@ -744,6 +744,7 @@ test('only an owned visit can be revised, manual details never enter tools and h
   ).toMatchObject({
     ok: true,
     visit: { staff: 'Eduard, Mihai', minutes: 90, end: '13:00' },
+    scheduleError: expect.stringContaining('Eduard'),
   })
   expect(await run('lookup_visits', { period: 'today', staff: 'team' })).toMatchObject({
     totals: { count: 4, minutes: 360 },
@@ -757,6 +758,10 @@ test('only an owned visit can be revised, manual details never enter tools and h
   expect(await run('use_control', { ref: 'Procedură', value: 'HC41' })).toMatchObject({
     ok: false,
   })
+  expect(screen.getByRole('alert').textContent).toContain('10:30–12:00')
+  expect((button('Confirmă vizita') as HTMLButtonElement).disabled).toBe(true)
+  expect(await run('update_visit', { draftId, start: '12:00' })).toMatchObject({ ok: true })
+  expect(screen.queryByRole('alert')).toBeNull()
   const checkPrivate = (data: unknown) =>
     expect(JSON.stringify(data)).not.toMatch(
       /HC50|procedure|documentation|regulated|register|manual":/,
@@ -770,7 +775,7 @@ test('only an owned visit can be revised, manual details never enter tools and h
   expect(await run('read_visit', {})).toMatchObject({
     id: 'V104',
     confirmed: true,
-    visit: { end: '13:00' },
+    visit: { end: '13:30' },
   })
   const totals = await run('lookup_visits', { period: 'today', staff: 'team' })
   checkPrivate(totals)
@@ -1128,4 +1133,31 @@ test('multiple procedures keep separate prompts, reject duplicates and count as 
     { code: 'HC50' },
   ])
   expect(summary(stored)).toMatchObject({ count: total.count + 1, minutes: total.minutes + 90 })
+})
+
+test('late and conflicting times stay editable and cannot be bypassed as separate visits', async () => {
+  const draftId = 'V105'
+  const run = await connect({ page: 'drafts', id: draftId })
+  const update = (start: string) => run('update_visit', { draftId, start })
+  const confirm = button('Confirmă vizita') as HTMLButtonElement
+  fireEvent.change(screen.getByLabelText('Procedură'), { target: { value: 'HC50' } })
+  fireEvent.click(screen.getByLabelText('Documentație medicală și câmpuri reglementate'))
+  expect(confirm.disabled).toBe(false)
+  expect(await update('14:31')).toMatchObject({
+    saved: true,
+    scheduleError: expect.stringContaining('16:00'),
+    visit: { end: '16:01', nextStep: expect.stringContaining('14:30') },
+  })
+  expect(screen.getByRole('alert').textContent).toContain('16:00')
+  expect(confirm.disabled).toBe(true)
+  await update('07:30')
+  expect(screen.getByRole('alert').textContent).toContain('07:30–09:00')
+  expect(screen.queryByLabelText('Este o vizită separată')).toBeNull()
+  expect(confirm.disabled).toBe(true)
+  expect(await run('read_visit', {})).toMatchObject({
+    scheduleError: expect.stringContaining('07:30–09:00'),
+  })
+  await update('14:30')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(confirm.disabled).toBe(false)
 })

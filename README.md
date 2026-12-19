@@ -28,6 +28,8 @@ The Cloudflare Worker uses a local D1 database. Run `npm run db:local` again aft
 4. Open the two **De verificat** examples. V106 lacks a doctor for HC40. V107 lacks a physiotherapist for HC61. Check the actual team or correct the procedure. The form and server block confirmation until every selected procedure matches at least one participant. These demo rules and short labels are for rehearsal only.
 5. Click the initials at the top right and choose **Schimbă contul demo**. Switching saves pending edits and opens a fresh conversation. Each profile sees its own drafts and the team's confirmed visits.
 
+A visit may end at 16:00. Try a start of 14:31 to see a late finish, or 12:30 on V105 to see a conflict with Eduard’s existing visit. Drafts retain the times for review. Confirmation and restoration check each participant against active confirmed visits. Back-to-back visits are allowed.
+
 ## How it works
 
 TanStack Start loads the workspace through TanStack Query. Server functions validate changes and check the D1 revision to prevent stale saves. Other tabs refresh on focus. If a conflict appears, preserve any unsaved edits before reloading.

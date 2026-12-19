@@ -1,7 +1,8 @@
+import { restoreError, scheduleError } from './schedule'
 import { matches } from './records'
 import { accountFor, roster, resolveParticipants } from './roster'
 import { z } from 'zod'
-import { blank, reportChanges, kinds, minutes, nextStep, today } from '../visit'
+import { blank, homeVisit, reportChanges, kinds, minutes, nextStep, today } from '../visit'
 import {
   editable,
   detailRows,
@@ -177,6 +178,7 @@ export function inspect({ actor, view, entries, lastDraft, saved, management }: 
   }
   if (current) {
     const { id, visit, confirmed } = current
+    const issue = editable(current, actor) ? scheduleError(entries, visit, current) : ''
     const siblings = detailRows(entries, view)
     const position = siblings.findIndex((item) => item.id === id)
     return {
@@ -186,13 +188,14 @@ export function inspect({ actor, view, entries, lastDraft, saved, management }: 
       listPosition: position < 0 ? undefined : { index: position + 1, count: siblings.length },
       owned: owned(current, actor),
       draftId: editable(current, actor) ? id : undefined,
+      scheduleError: issue || undefined,
       possibleDuplicates: editable(current, actor)
         ? matches(entries, visit, current, actor)
         : undefined,
       visit: {
         ...visit,
         minutes: minutes(visit),
-        nextStep: editable(current, actor) ? nextStep(visit) : undefined,
+        nextStep: editable(current, actor) ? issue || nextStep(visit) : undefined,
       },
     }
   }
@@ -364,6 +367,10 @@ export function workspaceActions(current: () => Context): Action {
           !rows.every((row) => canManage(row, operation, ctx.actor))
         )
           return fail('Poți modifica doar fișele tale.')
+        if (operation === 'restore') {
+          const error = restoreError(ctx.entries, rows)
+          if (error) return fail(error)
+        }
         if (!ctx.view.id) {
           if (!targets.every((id) => management.selected.includes(id))) {
             await ctx.controls?.pointAt('Selectează ' + targets[0])
@@ -444,7 +451,13 @@ export function workspaceActions(current: () => Context): Action {
       if (!Object.values(parsed.data).some(Boolean))
         return fail('Precizează un detaliu al vizitei.')
       const possibleDuplicates = matches(ctx.entries, visit, undefined, ctx.actor)
-      if (possibleDuplicates.length) return { ok: true, created: false, possibleDuplicates }
+      if (possibleDuplicates.length)
+        return {
+          ok: true,
+          created: false,
+          possibleDuplicates,
+          scheduleError: scheduleError(ctx.entries, homeVisit(visit)) || undefined,
+        }
       const draftId = await createViaButton(ctx)
       if (!draftId) return fail('Nu am putut crea ciorna.')
       return run('update_visit', { ...parsed.data, draftId })
@@ -471,8 +484,14 @@ export function workspaceActions(current: () => Context): Action {
         return fail('Fișa s-a schimbat. Verifică ultimele modificări.')
       const next = current()
       const row = next.entries.find((item) => item.id === draftId)
+      const issue = row && scheduleError(next.entries, row.visit, row)
       return {
         ...result,
+        ...(issue && {
+          scheduleError: issue,
+          invalidInterval: true,
+          visit: { ...row.visit, minutes: minutes(row.visit), nextStep: issue },
+        }),
         draftId,
         saved,
         possibleDuplicates: row ? matches(next.entries, row.visit, row, next.actor) : [],

@@ -1,3 +1,4 @@
+import { restoreError, scheduleError } from './schedule'
 import { z } from 'zod'
 import { homeVisit, storedVisit, type Visit } from '../visit'
 import {
@@ -103,6 +104,7 @@ export function recordReducer(procedures: Procedure[], actor = defaultActor) {
         )
       )
         return reject()
+      if (!change.folder && restoreError(entries, targets)) return reject()
       return entries.map((row) =>
         targets.includes(row) ? { ...row, folder: change.folder, movedAt: change.movedAt } : row,
       )
@@ -148,6 +150,7 @@ export function recordReducer(procedures: Procedure[], actor = defaultActor) {
 
     if (
       !readyToConfirm(row, procedures, actor) ||
+      scheduleError(entries, row.visit, row) ||
       (!change.separate && matches(entries, row.visit, row, actor).length)
     )
       return reject()
