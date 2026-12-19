@@ -149,7 +149,7 @@ test('reports expose only the dated summary and open the same visits for the sig
   }))
   const initial = await run('read_workspace', {})
   expect(initial).toMatchObject({
-    account: { firstName: 'Eduard', lastName: 'Popescu' },
+    account: { firstName: 'Eduard', lastName: 'Stefan' },
     filters: { period: 'week' },
   })
   expect(initial).not.toHaveProperty('records')
@@ -164,7 +164,7 @@ test('reports expose only the dated summary and open the same visits for the sig
     },
   })
   expect(personal).not.toHaveProperty('records')
-  expect(await run('open_staff_visits', { staff: 'Eduard Popescu' })).toMatchObject({
+  expect(await run('open_staff_visits', { staff: 'Eduard Stefan' })).toMatchObject({
     page: 'visits',
     filters: { staff: 'Eduard', period: 'week' },
     records: rows,
@@ -738,7 +738,7 @@ test('only an owned visit can be revised, manual details never enter tools and h
   expect(
     await run('update_visit', {
       draftId,
-      staff: 'Eduard Popescu, Mihai, Mihai',
+      staff: 'Eduard Stefan, Mihai, Mihai',
       start: '11:30',
     }),
   ).toMatchObject({
@@ -844,7 +844,7 @@ test('dictation finds the existing draft before creating, asks before changing i
   const run = await connect()
   const visit = {
     date: today(),
-    staff: 'Andrei, Eduard Popescu',
+    staff: 'Andrei, Eduard Stefan',
     start: '14:00',
   }
   const before = stored.length

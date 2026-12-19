@@ -2,7 +2,7 @@ import { defaultActor, fold, uniqueNames } from './data'
 
 // The existing demo records use unique first names as staff keys.
 export const roster = [
-  { name: 'Eduard', surname: 'Popescu', role: 'Asistent medical' },
+  { name: 'Eduard', surname: 'Stefan', role: 'Asistent medical' },
   { name: 'Ana', surname: 'Radu', role: 'Medic' },
   { name: 'Andrei', surname: 'Matei', role: 'Asistent medical' },
   { name: 'Elena', surname: 'Munteanu', role: 'Asistent social' },
