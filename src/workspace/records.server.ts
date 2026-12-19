@@ -2,6 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types'
 import { getRequest } from '@tanstack/react-start/server'
 import { requestActor } from '../access.server'
 import { defaultActor, owned, seed, storedEntries, type LocalEntry } from './data'
+import { patientQuery, type Patient } from './patients'
 import { catalogQuery, type Procedure } from './procedures'
 import { recordReducer, type SaveInput, type Snapshot } from './records'
 
@@ -43,22 +44,27 @@ async function commit(db: D1Database, previous: Snapshot, entries: LocalEntry[])
 }
 
 async function load(db: D1Database): Promise<Snapshot> {
-  const [meta, rows, catalog] = await db.batch<{ revision: string; record: string } & Procedure>([
+  const [meta, rows, catalog, directory] = await db.batch<
+    { revision: string; record: string } & Procedure & Patient
+  >([
     db.prepare('SELECT revision FROM workspace WHERE id = 1'),
     db.prepare('SELECT record FROM visits ORDER BY position DESC, id'),
     db.prepare(catalogQuery),
+    db.prepare(patientQuery),
   ])
+  const patients = directory.results
   const procedures = catalog.results
   const revision = meta.results[0].revision
   if (revision !== 'empty')
     return {
       revision,
+      patients,
       procedures,
       entries: storedEntries.parse(rows.results.map((row) => JSON.parse(row.record))),
     }
   const entries = seed()
   const initialized = await commit(db, { revision, procedures, entries: [] }, entries)
-  return initialized ? { entries, revision: initialized, procedures } : load(db)
+  return initialized ? { entries, revision: initialized, procedures, patients } : load(db)
 }
 
 export async function readRecords() {
@@ -77,6 +83,9 @@ export async function writeRecords({ revision, changes, expectedActor = defaultA
   const db = await database()
   const previous = await load(db)
   if (revision !== previous.revision) return null
-  const entries = changes.reduce(recordReducer(previous.procedures, actor), previous.entries)
+  const entries = changes.reduce(
+    recordReducer(previous.procedures, actor, previous.patients),
+    previous.entries,
+  )
   return commit(db, previous, entries)
 }

@@ -1,3 +1,5 @@
+import type { Patient } from './patients'
+import { vitals } from '../visit'
 import { ReviewBadge, VisitProperties } from './Worklist'
 import { RecordActions } from './Management'
 import { Button } from '@ui-sdk/react/button'
@@ -16,7 +18,7 @@ import { VisitFields, useVisitForm } from '../VisitFields'
 import { ProcedureFields } from './ProcedureFields'
 import { hasProcedureError, readyToConfirm, restrictedManeuver, type Procedure } from './procedures'
 import { VisitNotes } from './VisitNotes'
-import { reportFields, homeVisit, minutes, nextStep, type ReportKey, type Visit } from '../visit'
+import { requiredFields, homeVisit, minutes, nextStep, type ReportKey, type Visit } from '../visit'
 import { createVisitActions, type Action } from '../voice/tools'
 import {
   editable,
@@ -31,6 +33,7 @@ import {
 
 export function Editor({
   row,
+  patients,
   procedures,
   inToday,
   pager,
@@ -48,6 +51,7 @@ export function Editor({
 }: {
   inToday: boolean
   pager: ReactNode
+  patients: Patient[]
   procedures: Procedure[]
   row: LocalEntry
   scheduleIssue: string
@@ -193,16 +197,21 @@ export function Editor({
         <section className="card sheet">
           <h2>{editing ? 'Detaliile vizitei' : row.visit.kind}</h2>
           {!editing ? (
-            <VisitProperties row={row} />
+            <VisitProperties row={row} patient={patients.find((c) => c.id === row.visit.patient)} />
           ) : (
             <>
               <VisitFields
                 form={form}
+                patients={patients}
                 highlight={highlight}
                 change={(key, value, source) => {
                   if (form.state.values[key] === value) return
                   setError('')
                   form.setFieldValue(key, value)
+                  if (key === 'patient' && source !== 'agent') {
+                    const patient = patients.find((c) => c.id === value)
+                    if (patient) form.setFieldValue('locality', patient.locality)
+                  }
                   setHighlight((keys) => [
                     ...keys.filter((k) => k !== key),
                     ...(source === 'agent' ? [key] : []),
@@ -210,6 +219,12 @@ export function Editor({
                   change(homeVisit(form.state.values))
                 }}
               />
+              {!vitals.safeParse(row.visit).success && (
+                <p role="alert" className="error">
+                  Verifică valorile. Scrie tensiunea în formatul 120/80, pulsul în cifre și
+                  saturația între 0 și 100.
+                </p>
+              )}
               {scheduleIssue && (
                 <p className="error" role="alert" id="schedule-error">
                   {scheduleIssue}
@@ -221,9 +236,7 @@ export function Editor({
                 notes={manual.notes ?? ''}
                 change={(notes) => review({ ...manual, notes })}
               />
-              <p className="hint">
-                Folosește doar date fictive. Nu introduce date despre pacienți.
-              </p>
+              <p className="hint">Demo · Folosește doar pacienți și date fictive.</p>
               {error && (
                 <p role="alert" className="error">
                   {error}
@@ -259,7 +272,7 @@ export function Editor({
                     ? 'Verifică fișa găsită înainte de confirmare.'
                     : complete(row.visit)
                       ? 'Verifică procedurile și documentația înainte de confirmare.'
-                      : reportFields.every((key) => row.visit[key]?.trim()) && (total ?? 0) > 0
+                      : requiredFields.every((key) => row.visit[key]?.trim()) && (total ?? 0) > 0
                         ? 'Verifică numele colegilor.'
                         : nextStep(row.visit)}
             </p>

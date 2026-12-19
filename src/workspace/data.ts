@@ -4,7 +4,8 @@ import { z } from 'zod'
 import {
   blank,
   homeVisit,
-  reportFields,
+  requiredFields,
+  vitals,
   storedVisit,
   finish,
   kinds,
@@ -153,8 +154,9 @@ export const storedEntries = z.array(
 )
 export function complete(visit: Visit) {
   return (
-    reportFields.every((key) => visit[key]?.trim()) &&
+    requiredFields.every((key) => visit[key]?.trim()) &&
     storedVisit.safeParse(visit).success &&
+    vitals.safeParse(visit).success &&
     visit.kind === kinds[0] &&
     visit.end === finish(visit.start) &&
     (minutes(visit) ?? 0) > 0 &&

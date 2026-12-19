@@ -1,3 +1,4 @@
+import { Textarea } from '@ui-sdk/react/textarea'
 import { useState } from 'react'
 import { ArrowDownLeft, ChevronRight } from 'lucide-react'
 import type { Procedure } from './procedures'
@@ -32,21 +33,21 @@ export function VisitNotes({
   }
 
   return (
-    <div className="visit-notes" data-agent-hidden="">
+    <div className="visit-notes">
       <label htmlFor="visit-notes">
         Notițe <span>Opțional</span>
       </label>
-      <textarea
+      <Textarea
         id="visit-notes"
         aria-label="Notițe"
         rows={2}
         maxLength={1200}
         value={notes}
-        placeholder="Detalii organizatorice, fără date medicale"
-        onChange={(event) => change(event.target.value)}
+        placeholder="Detalii fictive despre vizită"
+        onValueChange={change}
       />
       {question && (
-        <div className="note-guide">
+        <div className="note-guide" data-agent-hidden="">
           {procedures.length > 1 && <strong>{prompt.code}</strong>}
           <label htmlFor="note-answer" aria-live="polite">
             {question}

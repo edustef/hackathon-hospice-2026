@@ -5,7 +5,7 @@ export async function pointAt(label: string) {
   if (!pointer?.animate || document.hidden) return
   const root = pointer.closest('.workspace')!
   const candidates = root.querySelectorAll<HTMLElement>(
-    '[data-slot="button"], [data-slot="input"], [data-slot="select-trigger"], [data-slot="field-label"]',
+    '[aria-label="Coduri proceduri"], [aria-label="Notițe"], [data-slot="button"], [data-slot="input"], [data-slot="select-trigger"], [data-slot="field-label"]',
   )
   const part = Array.from(candidates).find(
     (el) =>

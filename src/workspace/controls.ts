@@ -2,7 +2,7 @@ import { pointAt } from './pointer'
 import { createAgent } from '@ui-sdk/react/agent'
 import { z } from 'zod'
 import { fold } from './data'
-import { reportFields, reportLabels } from '../visit'
+import { editLabels } from '../voice/tools'
 
 // Only registered, currently available components. Draft updates have a separate
 // validated bridge that checks the active id, including after an async update.
@@ -33,13 +33,20 @@ export function createControls() {
         const action =
           component === 'button'
             ? 'press'
-            : editing && reportFields.some((key) => reportLabels[key] === label)
+            : editing && editLabels.includes(label)
               ? 'update_visit'
               : !editing && ['input', 'select'].includes(component)
                 ? 'setValue'
                 : undefined
         if (!action || !actions.includes(action === 'update_visit' ? 'setValue' : action)) return []
-        return [{ ref, label, action, options: items?.map((item) => item.label) }]
+        return [
+          {
+            ref,
+            label,
+            action,
+            options: label === 'Pacient' ? undefined : items?.map((item) => item.label),
+          },
+        ]
       },
     )
   }

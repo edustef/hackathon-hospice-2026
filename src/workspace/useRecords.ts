@@ -85,7 +85,10 @@ export function useRecords(remote = api) {
     async (changes: Change[]) => {
       try {
         const base = client.getQueryData<CachedRecords>(queryKey)!
-        const entries = changes.reduce(recordReducer(base.procedures, base.actor), base.entries)
+        const entries = changes.reduce(
+          recordReducer(base.procedures, base.actor, base.patients),
+          base.entries,
+        )
         const revision = await mutateAsync({
           revision: base.revision,
           changes,
@@ -179,8 +182,9 @@ export function useRecords(remote = api) {
 
   return {
     actor: data.actor,
+    patients: data.patients ?? [],
     procedures: data.procedures,
-    entries: edits.reduce(recordReducer(data.procedures, data.actor), data.entries),
+    entries: edits.reduce(recordReducer(data.procedures, data.actor, data.patients), data.entries),
     generation: data.generation,
     busy,
     saved: !edits.length,

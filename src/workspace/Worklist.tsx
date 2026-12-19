@@ -1,3 +1,4 @@
+import type { Patient } from './patients'
 import { Button } from '@ui-sdk/react/button'
 import {
   CalendarDays,
@@ -216,12 +217,43 @@ export function RecordList({
   )
 }
 
-export function VisitProperties({ row }: { row: Entry }) {
+export function VisitProperties({ row, patient }: { row: Entry; patient?: Patient }) {
   const v = row.visit
   const total = minutes(v)
   return (
     <>
       <dl className="properties">
+        {patient && (
+          <div>
+            <dt>
+              <Users />
+              Pacient
+            </dt>
+            <dd>
+              {patient.name} · {patient.id}
+              <br />
+              {patient.address}, {patient.locality}, {patient.county}
+            </dd>
+          </div>
+        )}
+        {v.bloodPressure && (
+          <div>
+            <dt>Tensiune</dt>
+            <dd>{v.bloodPressure} mmHg</dd>
+          </div>
+        )}
+        {v.pulse && (
+          <div>
+            <dt>Puls</dt>
+            <dd>{v.pulse} bpm</dd>
+          </div>
+        )}
+        {v.oxygen && (
+          <div>
+            <dt>Saturație O₂</dt>
+            <dd>{v.oxygen}%</dd>
+          </div>
+        )}
         <div>
           <dt>
             <CalendarDays />
@@ -252,7 +284,7 @@ export function VisitProperties({ row }: { row: Entry }) {
               <House />
               Localitate
             </dt>
-            <dd>{v.locality}</dd>
+            <dd>{v.locality}, Bihor</dd>
           </div>
         )}
         {v.schedule && (

@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { flushSync } from 'react-dom'
 import { Suspense, useState } from 'react'
-import { procedures } from './fixtures'
+import { procedures, patients } from './fixtures'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { recordsOptions } from '../src/workspace/useRecords'
 import { createAgent } from '@ui-sdk/react/agent'
@@ -32,11 +32,11 @@ HTMLDialogElement.prototype.close ??= function () {
 
 vi.mock('../src/voice/live', () => ({ startCall: vi.fn() }))
 
-const applyChange = recordReducer(procedures)
+const applyChange = recordReducer(procedures, undefined, patients)
 let stored: LocalEntry[] = seed()
 let version = 0
 const remote: RecordsApi = {
-  load: async () => ({ procedures, entries: stored, revision: String(version) }),
+  load: async () => ({ procedures, patients, entries: stored, revision: String(version) }),
   save: async (revision, actions) => {
     expect(revision).toBe(String(version))
     stored = actions.reduce(applyChange, stored)
@@ -56,6 +56,7 @@ function Harness({ initial = {} }: { initial?: View }) {
     const revision = String(version)
     cache.setQueryData(recordsOptions(remote).queryKey, {
       entries: stored,
+      patients,
       procedures,
       revision,
       generation: revision,
@@ -537,16 +538,24 @@ function checkCoverage(controls: { label: string; action: string }[]) {
     const field = el.closest('.cell')
     const label = field?.querySelector('[data-slot=field-label]')?.textContent ?? name
     expect(label, el.outerHTML.slice(0, 120)).toBeTruthy()
-    const action = field
-      ? 'update_visit'
-      : el.matches('button:not([role=combobox]),a[href]')
-        ? 'press'
-        : 'setValue'
+    const action =
+      field || label === 'Notițe'
+        ? 'update_visit'
+        : el.matches('button:not([role=combobox]),a[href]')
+          ? 'press'
+          : 'setValue'
     expect(
       controls.filter((c) => c.label === label && c.action === action),
       label,
     ).toHaveLength(1)
     expected.set(field ?? el, label!)
+  }
+  const procedureList = document.querySelector('.workspace [aria-label="Coduri proceduri"]')
+  if (procedureList) {
+    expected.set(procedureList, 'Coduri proceduri')
+    expect(controls).toContainEqual(
+      expect.objectContaining({ label: 'Coduri proceduri', action: 'update_visit' }),
+    )
   }
   expect(controls.map((c) => c.label).sort()).toEqual([...expected.values()].sort())
 }
@@ -719,7 +728,7 @@ test('visit deletion remains recoverable and removing a correction leaves the or
     visit: { start: '07:30' },
   })
 })
-test('only an owned visit can be revised, manual details never enter tools and human confirmation replaces the original once', async () => {
+test('only an owned visit can be revised, sign-off and register never enter tools and human confirmation replaces the original once', async () => {
   const run = await connect({ page: 'visits', period: 'today' })
   const manage = (operation: string, ids: string[]) => run('manage_records', { operation, ids })
   for (const operation of ['edit', 'archive']) {
@@ -763,9 +772,7 @@ test('only an owned visit can be revised, manual details never enter tools and h
   expect(await run('update_visit', { draftId, start: '12:00' })).toMatchObject({ ok: true })
   expect(screen.queryByRole('alert')).toBeNull()
   const checkPrivate = (data: unknown) =>
-    expect(JSON.stringify(data)).not.toMatch(
-      /HC50|procedure|documentation|regulated|register|manual":/,
-    )
+    expect(JSON.stringify(data)).not.toMatch(/documentation|regulated|register|manual":/)
   checkPrivate(await run('read_workspace', {}))
   checkPrivate(await run('navigate', { page: 'drafts' }))
   expect(await run('navigate', { page: 'resume' })).toMatchObject({ draftId })
@@ -1035,7 +1042,7 @@ test('a call starts on the visible draft and tracks the latest view without reop
   expect(stored.filter((row) => !row.confirmed)).toHaveLength(3)
 })
 
-test('procedure warnings follow team edits and guided notes stay outside assistant access', async () => {
+test('procedure warnings follow team edits and notes require the scoped draft tool', async () => {
   const run = await connect({ page: 'drafts', id: 'V105' })
   const select = screen.getByLabelText('Procedură')
   const confirm = button('Confirmă vizita') as HTMLButtonElement
@@ -1048,7 +1055,7 @@ test('procedure warnings follow team edits and guided notes stay outside assista
   })
   expect(screen.queryByRole('alert')).toBeNull()
   expect(confirm.disabled).toBe(false)
-  fireEvent.change(screen.getByLabelText('Notițe'), { target: { value: 'Detaliu privat' } })
+  fireEvent.input(screen.getByLabelText('Notițe'), { target: { value: 'Detaliu privat' } })
   fireEvent.change(screen.getByLabelText('Răspuns pentru notițe'), {
     target: { value: 'Coordonator fictiv' },
   })
@@ -1062,15 +1069,20 @@ test('procedure warnings follow team edits and guided notes stay outside assista
   expect(stored[0].manual?.notes).toContain('Luni dimineața')
   expect(stored[0].manual?.notes).toContain('Coordonator fictiv')
   expect(stored[0].manual?.notes).toContain('Detaliu privat')
-  expect(JSON.stringify(await run('read_workspace', {}))).not.toMatch(
-    /HC40|Coordonator fictiv|Detaliu privat|Luni dimineața/,
-  )
+  expect(await run('read_visit', {})).toMatchObject({
+    procedures: ['HC40'],
+    notes: expect.stringContaining('Coordonator fictiv'),
+  })
+  expect(await run('update_visit', { draftId: 'V105', notes: 'Schimbat' })).toMatchObject({
+    ok: true,
+    saved: true,
+    notes: 'Schimbat',
+  })
+  expect(stored[0].manual?.notes).toBe('Schimbat')
   expect(await run('use_control', { ref: 'Notițe', value: 'Schimbat' })).toMatchObject({
     ok: false,
   })
-  expect(await run('update_visit', { draftId: 'V105', notes: 'Schimbat' })).toMatchObject({
-    ok: false,
-  })
+
   expect(await run('update_visit', { draftId: 'V105', staff: 'Eduard' })).toMatchObject({
     ok: true,
   })
@@ -1160,4 +1172,130 @@ test('late and conflicting times stay editable and cannot be bypassed as separat
   await update('14:30')
   expect(screen.queryByRole('alert')).toBeNull()
   expect(confirm.disabled).toBe(false)
+})
+
+test('dictation fills the fictional patient, measurements, notes and all four procedures without confirming', async () => {
+  const run = await connect()
+  const details = {
+    patient: 'David Popescu',
+    date: '2026-12-19',
+    staff: 'Eduard',
+    start: '08:30',
+    procedures: ['HC40', 'HC42', 'HC46', 'HC52'],
+    bloodPressure: '80/20',
+    pulse: '75',
+    oxygen: '90',
+    notes: 'Familia a fost informată despre necesitatea mișcării.',
+  }
+  const result = await run('start_visit', details)
+  expect(result).toMatchObject({
+    ok: true,
+    saved: true,
+    patient: { name: 'David Popescu', locality: 'Sânmartin', county: 'Bihor' },
+    roleErrors: [expect.stringContaining('HC40')],
+    visit: { end: '10:00', bloodPressure: '80/20' },
+  })
+  expect(stored[0]).toMatchObject({
+    confirmed: false,
+    visit: {
+      patient: 'C001',
+      locality: 'Sânmartin',
+      bloodPressure: '80/20',
+      pulse: '75',
+      oxygen: '90',
+    },
+    manual: {
+      procedures: details.procedures.map((code) => ({ code })),
+      notes: details.notes,
+      documentation: false,
+      regulated: false,
+    },
+  })
+  expect(
+    (screen.getByLabelText('Documentație medicală și câmpuri reglementate') as HTMLInputElement)
+      .checked,
+  ).toBe(false)
+})
+
+test('patient matching resolves X, handles accents and never guesses between two patients', async () => {
+  const run = await connect()
+  const before = stored.length
+  expect(await run('find_patient', { name: '  DARIA muresan ' })).toMatchObject({
+    patient: { id: 'C003', locality: 'Borș' },
+  })
+  expect(await run('start_visit', { patient: 'Popescu' })).toMatchObject({
+    ok: false,
+    matches: [{ name: 'David Popescu' }, { name: 'Mara Popescu' }],
+  })
+  expect(await run('start_visit', { patient: 'Fără potrivire' })).toMatchObject({
+    ok: false,
+    matches: [],
+  })
+  expect(stored).toHaveLength(before)
+  const { draftId } = (await run('start_visit', {
+    patient: 'Pacientul X',
+    locality: 'Oradea',
+  })) as { draftId: string }
+  expect(stored[0].visit).toMatchObject({ patient: 'C004', locality: 'Oradea' })
+  expect(await run('update_visit', { draftId, patient: 'Popescu' })).toMatchObject({ ok: false })
+  expect(stored[0].visit.patient).toBe('C004')
+  expect(await run('update_visit', { draftId, patient: 'David Popescu' })).toMatchObject({
+    ok: true,
+    patient: { id: 'C001' },
+    visit: { locality: 'Sânmartin' },
+  })
+  expect(await run('navigate', { page: 'drafts' })).toMatchObject({ ok: true })
+  await run('navigate', { page: 'open', id: draftId })
+  expect(screen.getByText(/Strada Exemplu 12/)).toBeTruthy()
+  expect(await run('read_visit', {})).toMatchObject({ patient: { name: 'David Popescu' } })
+  expect(() =>
+    applyChange(stored, {
+      type: 'visit',
+      id: draftId,
+      visit: { ...stored[0].visit, patient: 'C999' },
+    }),
+  ).toThrow()
+})
+
+test('typed chat applies a single simulated Romanian dictation action and leaves sign-off untouched', async () => {
+  const args = {
+    patient: 'X',
+    locality: 'Sânmartin',
+    staff: 'Eduard',
+    date: '2026-12-19',
+    start: '08:30',
+    bloodPressure: '80/20',
+    pulse: '75',
+    oxygen: '90',
+    procedures: ['HC40', 'HC42', 'HC46', 'HC52'],
+    notes: 'Am discutat cu familia despre mișcare.',
+  }
+  const call = { name: 'start_visit', arguments: JSON.stringify(args), call_id: 'fictional' }
+  const post = vi.fn(async (_url: string, _options: RequestInit) =>
+    Response.json({ reply: 'Ciorna este salvată.' }),
+  )
+  post.mockResolvedValueOnce(Response.json({ call }))
+  vi.stubGlobal('fetch', post)
+  render(<Harness />)
+  await screen.findByLabelText('Asistent vocal')
+  click('Deschide conversația')
+  fireEvent.input(screen.getByLabelText('Mesaj pentru asistent'), {
+    target: {
+      value:
+        'Am fost singur la pacientul X în Sânmartin pe 19 decembrie 2026, 08:30–10:00. Proceduri 40, 42, 46, 52. Tensiune 80 cu 20, puls 75, saturație 90%. Am discutat cu familia despre mișcare.',
+    },
+  })
+  click('Trimite mesajul')
+  await screen.findByText('Ciorna este salvată.', {}, { timeout: 4000 })
+  const result = JSON.parse(JSON.parse(String(post.mock.calls[1][1].body)).steps[0].output)
+  expect(result).toMatchObject({
+    ok: true,
+    saved: true,
+    patient: { id: 'C004' },
+    procedures: args.procedures,
+    notes: args.notes,
+    visit: { end: '10:00', bloodPressure: '80/20', pulse: '75', oxygen: '90' },
+  })
+  expect(stored[0].confirmed).toBe(false)
+  expect(await screen.findByDisplayValue(args.notes)).toBeTruthy()
 })

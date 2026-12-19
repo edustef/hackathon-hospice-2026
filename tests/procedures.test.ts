@@ -66,7 +66,11 @@ test('the doctor-only HC47 variant, manual fields and missing paperwork cannot b
   for (const patch of [{ procedures: undefined }, { documentation: false }, { regulated: false }])
     expect(() => apply([{ ...draft, manual: { ...manual!, ...patch } }], confirm)).toThrow()
   for (const patch of [
-    { notes: 'test' },
+    { notes: 'x'.repeat(1201) },
+    { documentation: true },
+    { procedures: ['HC40', 'HC40'] },
+    { procedures: ['HC46-med'] },
+    { oxygen: '101' },
     { procedure: 'HC40' },
     { end: '12:00' },
     { kind: 'La domiciliu' },

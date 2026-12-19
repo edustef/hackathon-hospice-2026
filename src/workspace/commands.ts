@@ -1,3 +1,5 @@
+import { findPatients, type Patient } from './patients'
+import type { draftDetails } from './procedures'
 import { restoreError, scheduleError } from './schedule'
 import { matches } from './records'
 import { accountFor, roster, resolveParticipants } from './roster'
@@ -76,7 +78,14 @@ function resolveStaff(staff: string, actor?: string) {
     : staff.trim()
 }
 
+const patientLookup = z.strictObject({ name: z.string().trim().min(1).max(100) })
+
 export const commands = {
+  find_patient: {
+    description:
+      'Find a fictional patient by name or ID. Ask which patient if multiple names match. Never guess.',
+    schema: patientLookup,
+  },
   read_workspace: {
     description:
       'Inspect the active page, visible records, current filters, report totals and all available control refs for use_control. No changes.',
@@ -98,7 +107,7 @@ export const commands = {
   },
   update_visit: {
     description:
-      'Change only the open draft using its draftId. Send new facts immediately. YYYY-MM-DD, HH:mm, comma-separated staff names. Omit unchanged values.',
+      'Change only the open draft using its draftId. Send all new facts immediately. YYYY-MM-DD, HH:mm, comma-separated staff names, patient name, locality, HC codes, measurements and notes. Omit unchanged values.',
     schema: edit,
   },
   open_staff_visits: {
@@ -136,7 +145,7 @@ export const commands = {
 export function workspaceGuidance(actor?: string) {
   const account = accountFor(actor)
   const colleague = account.firstName === 'Andrei' ? 'Eduard' : 'Andrei'
-  return `The signed-in user is ${account.firstName} ${account.lastName}, ${account.role} (staff key "${account.firstName}"). Address the user directly. You know their own name and visits from this account. Never ask who "I" means or invent other personal facts. Roster: ${roster.map((p) => p.name + ' ' + p.surname + ' (' + p.role + ')').join(', ')}. Use only roster first names in staff. Send the complete participant selection, preserving existing names when adding or removing someone. For new visits and draft edits use only date, start and staff. Home and 90 minutes are automatic. Only the staff member can select a procedure, check paperwork or confirm. Never request, read, repeat or write a procedure, code, note or other manual field. If asked for help with notes, direct staff to the procedure-specific questions in Notițe. The form checks the selected team for eligible roles. Never add a participant simply to pass validation. For "cu ${colleague}" include "${account.firstName}, ${colleague}" in staff. Never switch profiles.
+  return `The signed-in user is ${account.firstName} ${account.lastName}, ${account.role} (staff key "${account.firstName}"). Address the user directly. You know their own name and visits from this account. Never ask who "I" means or invent other personal facts. Roster: ${roster.map((p) => p.name + ' ' + p.surname + ' (' + p.role + ')').join(', ')}. Use only roster first names in staff. Send the complete participant selection, preserving existing names when adding or removing someone. For this fictional demo send ALL dictated details in one start_visit or update_visit, even if the message ends with a question. "Am fost singur" means staff "${account.firstName}". A client is a patient, never a teammate. Put the spoken patient name in patient (including "X" for Pacient X). The app matches the directory and fills locality from the patient unless explicitly given. For questions about a patient use find_patient. Ask about ambiguous or unknown names, never invent a match. Home and 90 minutes are automatic. Use locality without county, bloodPressure as "120/80" for "120 cu 80", pulse and oxygen as digit strings without units. Use procedures as the complete array of dictated codes with HC prefix, e.g. ["HC42","HC46"]. HC47-med is the doctor-only variant. Record other stated activities including family education in notes in the speaker's language. Preserve existing codes and notes on additions, read_visit first when needed. Omit unknown details. Report scheduleError and roleErrors even if the draft saved. Never select the confirmation checkbox, submit or claim official documentation is complete. The form checks the selected team for eligible roles. Never add a participant simply to pass validation. For "cu ${colleague}" include "${account.firstName}, ${colleague}" in staff. Never switch profiles.
 Use tools for facts and actions. "Ce am acolo?", "ale mele" and "my reports" mean the signed-in person's own work. Use staff "me" for personal requests and "team" for the whole team. Keep the current period and filters unless explicitly changed. Give durations in hours and minutes. staffParticipants counts staff, never patients.
 For information alone ("ce tipuri de vizite am?", "how many?", "spune-mi"), call lookup_visits without navigating. Give a useful answer from the matching records, including relevant details beyond the visible summary such as counts per type. Mention the period. Distinguish calculated insights from what's visible. Rapoarte displays summary totals and staff rows with colored segments by visit type. Never say a breakdown is on screen unless it is.
 When asked to show or open something, actually navigate before speaking about the result. "Arată-mi-le", "unde le vezi?", "show me" after an answer means show_lookup for the records behind that answer. Narrow to a kind if asked. For a new filtered list, lookup_visits then show_lookup. For a specific visit open its id. Verify success and the resulting page and filters. Never just repeat the numbers or give instructions to click.
@@ -147,6 +156,8 @@ On Azi keep the current tab and open a visible draft or visit directly with open
 
 type Context = {
   actor?: string
+  patients?: Patient[]
+  details?: ReturnType<typeof draftDetails>
   view: View
   entries: Entry[]
   lastDraft?: string
@@ -159,7 +170,16 @@ type Context = {
   management?: Management
 }
 
-export function inspect({ actor, view, entries, lastDraft, saved, management }: Context) {
+export function inspect({
+  actor,
+  view,
+  entries,
+  lastDraft,
+  saved,
+  management,
+  patients,
+  details,
+}: Context) {
   const account = accountFor(actor)
   const day = today()
   const page = view.page ?? 'today'
@@ -189,6 +209,8 @@ export function inspect({ actor, view, entries, lastDraft, saved, management }: 
       owned: owned(current, actor),
       draftId: editable(current, actor) ? id : undefined,
       scheduleError: issue || undefined,
+      patient: patients?.find((p) => p.id === visit.patient),
+      ...details,
       possibleDuplicates: editable(current, actor)
         ? matches(entries, visit, current, actor)
         : undefined,
@@ -435,6 +457,20 @@ export function workspaceActions(current: () => Context): Action {
       if (!row) return fail('Nu există o fișă la această poziție.')
       return openRecord(ctx, row)
     }
+    if (name === 'find_patient') {
+      const parsed = patientLookup.safeParse(args)
+      if (!parsed.success) return fail('Precizează numele pacientului.')
+      const found = findPatients(ctx.patients ?? [], parsed.data.name)
+      return found.length === 1
+        ? { ok: true, patient: found[0] }
+        : {
+            ok: false,
+            matches: found.map(({ id, name, locality }) => ({ id, name, locality })),
+            error: found.length
+              ? 'Ce pacient ai avut în vedere?'
+              : 'Pacientul nu este în lista demo.',
+          }
+    }
     if (name === 'read_visit')
       return ctx.entries.some((e) => e.id === ctx.view.id)
         ? { ok: true, ...inspect(ctx) }
@@ -443,6 +479,11 @@ export function workspaceActions(current: () => Context): Action {
       const parsed = reportChanges.safeParse(args)
       if (!parsed.success) return fail('Verifică datele vizitei.')
       const visit = { ...blank, ...parsed.data }
+      if (visit.patient) {
+        const found = findPatients(ctx.patients ?? [], visit.patient)
+        if (found.length !== 1) return run('find_patient', { name: visit.patient })
+        visit.patient = found[0].id
+      }
       if (visit.staff) {
         const people = resolveParticipants(visit.staff)
         if (!people) return fail('Verifică participanții.')
@@ -472,6 +513,14 @@ export function workspaceActions(current: () => Context): Action {
         !ctx.entries.some((e) => e.id === draftId && editable(e, ctx.actor))
       )
         return fail('Redeschide ciorna corectă înainte de a o modifica.')
+      if (patch.patient) {
+        const found = findPatients(ctx.patients ?? [], patch.patient)
+        if (found.length !== 1) return run('find_patient', { name: patch.patient })
+        const previous = ctx.entries.find((e) => e.id === draftId)?.visit
+        patch.patient = found[0].id
+        if (!patch.locality && (!previous?.locality || previous.patient !== patch.patient))
+          patch.locality = found[0].locality
+      }
       if (patch.staff) {
         const people = resolveParticipants(patch.staff)
         if (!people)
@@ -485,8 +534,16 @@ export function workspaceActions(current: () => Context): Action {
       const next = current()
       const row = next.entries.find((item) => item.id === draftId)
       const issue = row && scheduleError(next.entries, row.visit, row)
+      if (
+        (patch.procedures != null &&
+          JSON.stringify(next.details?.procedures) !== JSON.stringify(patch.procedures)) ||
+        (patch.notes != null && next.details?.notes !== patch.notes)
+      )
+        return fail('Verifică procedurile și notițele. Unele modificări nu au fost aplicate.')
       return {
         ...result,
+        ...next.details,
+        patient: next.patients?.find((p) => p.id === row?.visit.patient),
         ...(issue && {
           scheduleError: issue,
           invalidInterval: true,

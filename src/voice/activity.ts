@@ -38,7 +38,7 @@ export function useActivity(
   }
   const run: Action = async (name, args) => {
     const id = ++latest.current
-    const reading = ['read_workspace', 'read_visit', 'lookup_visits'].includes(name)
+    const reading = ['read_workspace', 'read_visit', 'lookup_visits', 'find_patient'].includes(name)
     if (!reading) setDone(false)
     setTask(true)
     try {

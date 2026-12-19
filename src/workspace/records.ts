@@ -1,3 +1,4 @@
+import type { Patient } from './patients'
 import { restoreError, scheduleError } from './schedule'
 import { z } from 'zod'
 import { homeVisit, storedVisit, type Visit } from '../visit'
@@ -29,6 +30,7 @@ export function matches(entries: Entry[], visit: Visit, current?: Entry, actor =
       row.visit.date === visit.date &&
       row.visit.start === visit.start &&
       row.visit.kind === visit.kind &&
+      (!row.visit.patient || !visit.patient || row.visit.patient === visit.patient) &&
       team(row.visit).map(fold).sort().join(',') === people,
   )
 }
@@ -63,6 +65,7 @@ export type Change = z.infer<typeof changeSchema>
 
 export type Snapshot = {
   actor?: string
+  patients?: Patient[]
   procedures: Procedure[]
   entries: LocalEntry[]
   revision: string
@@ -72,7 +75,11 @@ export type RecordsApi = {
   save: (revision: string, changes: Change[], expectedActor?: string) => Promise<string>
 }
 
-export function recordReducer(procedures: Procedure[], actor = defaultActor) {
+export function recordReducer(
+  procedures: Procedure[],
+  actor = defaultActor,
+  patients: Patient[] = [],
+) {
   return function applyChange(entries: LocalEntry[], change: Change): LocalEntry[] {
     const reject = (): never => {
       throw new Error('Modificare nepermisă.')
@@ -135,6 +142,10 @@ export function recordReducer(procedures: Procedure[], actor = defaultActor) {
     if (change.type === 'visit') {
       const { date, staff, start } = change.visit
       const visit = homeVisit({ ...row.visit, date, staff, start })
+      for (const key of ['locality', 'patient', 'bloodPressure', 'pulse', 'oxygen'] as const) {
+        if (change.visit[key] !== undefined) visit[key] = change.visit[key]
+      }
+      if (visit.patient && !patients.some((c) => c.id === visit.patient)) return reject()
       if (visit.staff) {
         const people = resolveParticipants(visit.staff)
         if (!people) return reject()
@@ -149,6 +160,7 @@ export function recordReducer(procedures: Procedure[], actor = defaultActor) {
     }
 
     if (
+      (row.visit.patient && !patients.some((c) => c.id === row.visit.patient)) ||
       !readyToConfirm(row, procedures, actor) ||
       scheduleError(entries, row.visit, row) ||
       (!change.separate && matches(entries, row.visit, row, actor).length)

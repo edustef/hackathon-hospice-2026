@@ -72,6 +72,9 @@ h2 svg {
   gap: 7px;
   min-width: 0;
 }
+.patient,
+.locality,
+.bloodPressure,
 .staff {
   grid-column: 1/-1;
 }

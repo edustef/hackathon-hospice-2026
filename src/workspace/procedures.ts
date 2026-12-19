@@ -41,6 +41,16 @@ export function procedureError(row: LocalEntry, item: ProcedureSelection, catalo
   )
 }
 
+export function draftDetails(row: LocalEntry | undefined, catalog: Procedure[], actor?: string) {
+  if (!row || !editable(row, actor)) return
+  const items = row.manual?.procedures ?? []
+  return {
+    procedures: items.map((p) => (p.doctorOnly ? 'HC47-med' : p.code)),
+    notes: row.manual?.notes ?? '',
+    roleErrors: items.map((item) => procedureError(row, item, catalog)).filter(Boolean),
+  }
+}
+
 export function readyToConfirm(row: LocalEntry, catalog: Procedure[], actor?: string) {
   return (
     editable(row, actor) &&

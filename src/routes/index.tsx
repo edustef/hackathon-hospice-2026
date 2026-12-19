@@ -13,7 +13,7 @@ import { matches, type RecordsApi } from '../workspace/records'
 import type { Action } from '../voice/tools'
 import { Dashboard, Help, Navigation } from '../workspace/Dashboard'
 import { RecordList, RecordPager } from '../workspace/Worklist'
-import { hasProcedureError } from '../workspace/procedures'
+import { draftDetails, hasProcedureError } from '../workspace/procedures'
 import { Editor } from '../workspace/Editor'
 import { workspaceActions } from '../workspace/commands'
 import {
@@ -83,6 +83,7 @@ export function Workspace({
 }) {
   const {
     actor,
+    patients,
     procedures,
     entries,
     change,
@@ -163,6 +164,8 @@ export function Workspace({
   const state = useRef({
     actor,
     view,
+    patients,
+    procedures,
     entries,
     go,
     create,
@@ -176,6 +179,8 @@ export function Workspace({
     state.current = {
       actor,
       view,
+      patients,
+      procedures,
       entries,
       go,
       create,
@@ -189,7 +194,12 @@ export function Workspace({
   const [run] = useState(() =>
     workspaceActions(() => ({
       ...state.current,
-      // Project only assistant-readable fields. Manual review never enters tool context.
+      // Only the open draft exposes its procedure codes and notes. No review flags or register.
+      details: draftDetails(
+        state.current.entries.find((e) => e.id === state.current.view.id),
+        state.current.procedures,
+        state.current.actor,
+      ),
       entries: state.current.entries.map(
         ({ id, confirmed, visit, owner, revises, movedAt, folder }) => ({
           id,
@@ -277,6 +287,7 @@ export function Workspace({
             <>
               <article className="record-document">
                 <Editor
+                  patients={patients}
                   procedures={procedures}
                   inToday={home}
                   key={row.id + generation}

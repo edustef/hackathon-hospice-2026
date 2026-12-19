@@ -100,6 +100,7 @@ test('dashboard sessions expose only scoped navigation and administrative edit t
   const { session } = JSON.parse(String(post.mock.calls[0][1].body))
   const tools = session.delegation.responses.tools
   expect(tools.map((t: { name: string }) => t.name)).toEqual([
+    'find_patient',
     'read_workspace',
     'navigate',
     'read_visit',
@@ -115,7 +116,9 @@ test('dashboard sessions expose only scoped navigation and administrative edit t
   expect(
     tools.find((t: { name: string }) => t.name === 'update_visit').parameters.required,
   ).toContain('draftId')
-  expect(tools[1].parameters.properties.page.enum).not.toContain('confirm')
+  expect(
+    tools.find((t: { name: string }) => t.name === 'navigate').parameters.properties.page.enum,
+  ).not.toContain('confirm')
 })
 
 test('both voice and delegated reasoning start with the open draft and reject protected fields', async () => {
