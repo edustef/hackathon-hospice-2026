@@ -85,10 +85,16 @@ export function Workspace({
   const lastDraft = useRef<string>(undefined)
   const row = entries.find((e) => e.id === view.id)
   const home = isToday(view)
-  const documentPane = useRef<HTMLElement>(null)
+  const dayScroll = useRef<number | null>(null)
   useLayoutEffect(() => {
-    if (documentPane.current) documentPane.current.scrollTop = 0
-  }, [row?.id])
+    if (!home) return
+    if (row) {
+      if (window.scrollY) window.scrollTo(0, 0)
+    } else if (dayScroll.current !== null) {
+      if (window.scrollY !== dayScroll.current) window.scrollTo(0, dayScroll.current)
+      dayScroll.current = null
+    }
+  }, [home, row?.id])
   const siblings = row ? detailRows(entries, view) : []
   useEffect(() => {
     if (!notice) return
@@ -96,6 +102,8 @@ export function Workspace({
     return () => clearTimeout(timeout)
   }, [notice])
   async function go(target: View, replace = false) {
+    if (home && !view.id && target.id && isToday(target)) dayScroll.current = window.scrollY
+    if (!isToday(target)) dayScroll.current = null
     void flush()
     await navigate(target, replace)
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
@@ -205,7 +213,7 @@ export function Workspace({
           )}
           {row ? (
             <>
-              <article className="record-document" ref={documentPane}>
+              <article className="record-document">
                 <Editor
                   inToday={home}
                   key={row.id + generation}
@@ -246,6 +254,7 @@ export function Workspace({
             <Help />
           ) : null}
         </div>
+        <footer>Date fictive · Asistent OpenAI</footer>
       </main>
       {management.pending.length > 0 && (
         <DeleteDialog

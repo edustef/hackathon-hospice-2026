@@ -405,6 +405,7 @@ test('open a team view and move between filtered visits from the detail pane', a
   const run = await connect()
   const filters = { page: 'visits', period: 'week', staff: 'Ana' } as const
   const rows = list(stored, filters)
+  expect(await run('use_control', { ref: 'Vizualizări și echipă' })).toMatchObject({ ok: true })
   expect(
     await run('use_control', { ref: 'Vizitele din această săptămână · Ana Radu' }),
   ).toMatchObject({ ok: true, filters })
@@ -551,6 +552,12 @@ test('all interactive dashboard controls have a named assistant action in every 
     return result
   }
   const home = await check()
+  expect(screen.getByRole('heading', { name: 'Bună, Eduard!' })).toBeTruthy()
+  expect(screen.getByLabelText('Rezumatul zilei')).toBeTruthy()
+  await use('Vizualizări și echipă')
+  await check()
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(button('Vizualizări și echipă').getAttribute('aria-expanded')).toBe('false')
   await use(home.find((c) => c.label === 'Timp în vizite azi')!.ref)
   await check()
   await use('Perioada', 'Interval ales')

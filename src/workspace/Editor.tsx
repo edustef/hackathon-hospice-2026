@@ -1,4 +1,4 @@
-import { VisitProperties, Status } from './Worklist'
+import { VisitProperties } from './Worklist'
 import { RecordActions } from './Management'
 import { Button } from '@ui-sdk/react/button'
 import {
@@ -6,6 +6,7 @@ import {
   X,
   Check,
   CheckCheck,
+  CircleCheck,
   ClipboardPenLine,
   ChevronRight,
   LockKeyhole,
@@ -116,60 +117,63 @@ export function Editor({
         {pager}
         <RecordActions rows={[row]} management={management} />
       </div>
-      <div className="document-body">
-        <div className="document-meta">
-          <Status confirmed={row.confirmed} />
-          {row.confirmed ? <h2>Vizită confirmată</h2> : row.revises ? 'Corectare' : 'Ciornă'}
-          {row.folder && (row.folder === 'archive' ? ' · În arhivă' : ' · Ștearsă recent')}
-          {editing && (
-            <span aria-live="polite">
-              {saved ? (
-                <>
-                  <CheckCheck /> Ciornă salvată
-                </>
-              ) : failed ? (
-                'Modificări nesalvate'
-              ) : (
-                'Se salvează…'
-              )}
-            </span>
-          )}
-        </div>
-        <h1>
-          {row.confirmed ? row.visit.kind : row.revises ? 'Corectează vizita' : 'Fișa vizitei'}
-        </h1>
-        {row.revises && (
-          <p className="correction-note">
-            Corectezi fișa {row.revises}. Vizita originală rămâne în rapoarte până confirmi
-            modificările.
+      <div className="page-title">
+        <div>
+          <h1>
+            {row.confirmed
+              ? 'Vizită confirmată'
+              : row.revises
+                ? 'Corectează vizita'
+                : 'Fișa vizitei'}
+          </h1>
+          <p>
+            {!editing ? (
+              formatDay(row.visit.date, true)
+            ) : saved ? (
+              <>
+                <CheckCheck /> Ciornă salvată
+              </>
+            ) : failed ? (
+              'Modificări nesalvate'
+            ) : (
+              'Se salvează…'
+            )}
           </p>
-        )}
-        {duplicates.length > 0 && (
-          <section className="warning duplicates" aria-label="Posibil duplicat">
-            <div role="status">
-              <strong>Verifică dacă este aceeași vizită</strong>
-              <p>
-                {formatDay(row.visit.date)} · {row.visit.start} · {row.visit.kind} ·{' '}
-                {row.visit.staff}
-              </p>
-            </div>
-            {duplicates.map((item) => (
-              <Button className="secondary" key={item.id} onClick={() => open(item)}>
-                {item.confirmed ? 'Deschide vizita' : 'Deschide ciorna'} {item.id}
-              </Button>
-            ))}
-            <label data-agent-hidden="">
-              <input
-                type="checkbox"
-                aria-label="Este o vizită separată"
-                checked={separate}
-                onChange={(event) => accept(event.target.checked ? signature : '')}
-              />
-              Este o vizită separată
-            </label>
-          </section>
-        )}
-        <section className="sheet">
+        </div>
+      </div>
+      {row.revises && (
+        <p className="correction-note">
+          Corectezi fișa {row.revises}. Vizita originală rămâne în rapoarte până confirmi
+          modificările.
+        </p>
+      )}
+      {duplicates.length > 0 && (
+        <section className="warning duplicates" aria-label="Posibil duplicat">
+          <div role="status">
+            <strong>Verifică dacă este aceeași vizită</strong>
+            <p>
+              {formatDay(row.visit.date)} · {row.visit.start} · {row.visit.kind} · {row.visit.staff}
+            </p>
+          </div>
+          {duplicates.map((item) => (
+            <Button className="secondary" key={item.id} onClick={() => open(item)}>
+              {item.confirmed ? 'Deschide vizita' : 'Deschide ciorna'} {item.id}
+            </Button>
+          ))}
+          <label data-agent-hidden="">
+            <input
+              type="checkbox"
+              aria-label="Este o vizită separată"
+              checked={separate}
+              onChange={(event) => accept(event.target.checked ? signature : '')}
+            />
+            Este o vizită separată
+          </label>
+        </section>
+      )}
+      <div className="columns editor">
+        <section className="card sheet">
+          <h2>{editing ? 'Detaliile vizitei' : row.visit.kind}</h2>
           {!editing ? (
             <VisitProperties row={row} />
           ) : (
@@ -199,12 +203,23 @@ export function Editor({
             </>
           )}
         </section>
-        <aside className="review">
-          {editing && (
-            <h2>
-              <ClipboardPenLine /> Verifică fișa
-            </h2>
-          )}
+        <aside className="card review">
+          <h2>
+            {!editing ? (
+              <>
+                <CircleCheck />{' '}
+                {row.folder
+                  ? row.folder === 'archive'
+                    ? 'În arhivă'
+                    : 'Ștearsă recent'
+                  : 'Vizită înregistrată'}
+              </>
+            ) : (
+              <>
+                <ClipboardPenLine /> Verifică fișa
+              </>
+            )}
+          </h2>
           {editing && (
             <p aria-live="polite">
               {ready
@@ -269,26 +284,22 @@ export function Editor({
             )
           )}
           {!editing ? (
-            !inToday && (
-              <Button className="secondary" onClick={back}>
-                {row.confirmed ? 'Înapoi la vizite' : 'Înapoi la ciorne'}
-              </Button>
-            )
+            <Button className="secondary" onClick={back}>
+              {inToday ? 'Înapoi la Azi' : row.confirmed ? 'Înapoi la vizite' : 'Înapoi la ciorne'}
+            </Button>
           ) : (
             <>
-              <div className="submit-actions">
-                <button
-                  data-agent-hidden=""
-                  className="primary"
-                  disabled={!ready}
-                  onClick={() => confirm(separate)}
-                >
-                  <Check /> Confirmă vizita
-                </button>
-                <Button className="secondary" onClick={back}>
-                  Închide ciorna
-                </Button>
-              </div>
+              <button
+                data-agent-hidden=""
+                className="primary"
+                disabled={!ready}
+                onClick={() => confirm(separate)}
+              >
+                <Check /> Confirmă vizita
+              </button>
+              <Button className="secondary" onClick={back}>
+                Închide ciorna
+              </Button>
             </>
           )}
         </aside>

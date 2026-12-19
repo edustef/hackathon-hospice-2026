@@ -1,6 +1,10 @@
 import { Button } from '@ui-sdk/react/button'
 import {
   CalendarDays,
+  Building2,
+  Phone,
+  FilePenLine,
+  ChevronRight,
   Check,
   ChevronUp,
   ChevronDown,
@@ -11,7 +15,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
-import { minutes } from '../visit'
+import { kinds, minutes } from '../visit'
 import { duration, formatDay, folderLabel, recordLabel, team, type Entry, type View } from './data'
 import { roster } from './roster'
 
@@ -31,25 +35,13 @@ export function Avatar({ name }: { name: string }) {
   )
 }
 
-export function Status({ confirmed }: { confirmed: boolean }) {
+function Status({ confirmed }: { confirmed: boolean }) {
   return confirmed ? (
     <span className="done-mark">
       <Check />
     </span>
   ) : (
     <CircleDashed className="draft-mark" />
-  )
-}
-
-function People({ row }: { row: Entry }) {
-  const names = team(row.visit)
-  return (
-    <span className="people">
-      {names.slice(0, 3).map((name) => (
-        <Avatar key={name} name={name} />
-      ))}
-      {names.length > 3 && <span>+{names.length - 3}</span>}
-    </span>
   )
 }
 
@@ -64,33 +56,67 @@ function Time({ row }: { row: Entry }) {
   )
 }
 
-export function Row({ row, open, current }: { row: Entry; open: () => void; current?: boolean }) {
+function TypeIcon({ kind }: { kind: string | null }) {
+  const Icon =
+    kind === kinds[0]
+      ? House
+      : kind === kinds[1]
+        ? Building2
+        : kind === kinds[2]
+          ? Phone
+          : FilePenLine
+  return (
+    <span className="type-icon" data-kind={kinds.indexOf(kind ?? '')}>
+      <Icon />
+    </span>
+  )
+}
+
+export function Row({
+  row,
+  open,
+  home = false,
+  current,
+}: {
+  row: Entry
+  open: () => void
+  home?: boolean
+  current?: boolean
+}) {
   const { visit: v } = row
   const total = minutes(v)
   return (
     <Button
+      aria-label={recordLabel(row)}
       className="record"
       aria-current={current || undefined}
       aria-expanded={current}
-      aria-label={recordLabel(row)}
       onClick={open}
     >
-      <span className="identifier" title={row.id}>
-        {row.id}
-      </span>
-      <Status confirmed={row.confirmed} />
-      <span className="subject">
+      <TypeIcon kind={v.kind} />
+      <span className="description">
         <b>
-          {v.kind || 'Vizită fără tip'}
+          {v.kind ?? 'Vizită nouă'}
           {v.locality && ' · ' + v.locality}
         </b>
-        <span>{v.staff || 'Fără participanți'}</span>
+        <span>
+          {v.staff || 'Echipă nespecificată'}
+          {v.schedule && ' · ' + v.schedule}
+        </span>
       </span>
-      {v.schedule && <span className="category">{v.schedule}</span>}
-      <Time row={row} />
+      <span className="interval">
+        {!home && (
+          <b>
+            {formatDay(v.date)}
+            {v.date ? ' ' + v.date.slice(0, 4) : ''}
+          </b>
+        )}
+        <span>
+          {v.start || '– –'} – {v.end || '– –'}
+        </span>
+      </span>
       <span className="length">{total && total > 0 ? duration(total) : '—'}</span>
-      <People row={row} />
-      <span className="when">{formatDay(v.date)}</span>
+      <ChevronRight className="chev" />
     </Button>
   )
 }

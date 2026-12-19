@@ -1,4 +1,5 @@
-import { Avatar, Row, Status } from './Worklist'
+import { useEffect, useRef, useState } from 'react'
+import { Avatar, Row } from './Worklist'
 import { roster } from './roster'
 import { Folders, SelectAll, SelectionActions, SelectRow } from './Management'
 import { Button } from '@ui-sdk/react/button'
@@ -8,6 +9,8 @@ import {
   ArrowRight,
   ArrowUpRight,
   CircleUserRound,
+  CalendarRange,
+  RotateCcw,
   CalendarCheck2,
   CalendarDays,
   ChartNoAxesColumn,
@@ -15,10 +18,8 @@ import {
   CircleHelp,
   Clock3,
   FilePenLine,
-  Inbox,
-  CalendarRange,
+  LayoutGrid,
   Plus,
-  RotateCcw,
   Search,
   Users,
   X,
@@ -26,11 +27,10 @@ import {
 import { kinds, today } from '../visit'
 import {
   account,
-  isToday,
-  recordDestination,
   dates,
   pageTitles,
   periodFor,
+  recordLabel,
   todayLists,
   reportSummary,
   reportVisits,
@@ -51,20 +51,43 @@ import {
 type Go = (view: View, replace?: boolean) => void
 type Props = { management: Management; entries: Entry[]; view: View; go: Go }
 const sections = [
-  ['today', pageTitles.today, Inbox],
+  ['today', pageTitles.today, LayoutGrid],
   ['visits', pageTitles.visits, CalendarDays],
   ['drafts', pageTitles.drafts, FilePenLine],
   ['reports', pageTitles.reports, ChartNoAxesColumn],
 ] as const
 
 export function Navigation({ view, go, count }: { view: View; go: Go; count: number }) {
+  const [expanded, setExpanded] = useState(false)
+  const menu = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!expanded) return
+    const dismiss = (event: Event) => {
+      if (!menu.current?.contains(event.target as Node)) setExpanded(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setExpanded(false)
+        trigger.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('focusin', dismiss)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('focusin', dismiss)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [expanded])
   const page = view.page ?? 'today'
   return (
     <div className="mast">
       <div className="frame nav-inner">
         <Button className="wordmark" onClick={() => go({})} aria-label="Hospice Emanuel, acasă">
           <img alt="" src="/emblem.svg" />
-          Hospice Emanuel
+          Hospice <span>Emanuel</span>
         </Button>
         <nav aria-label="Navigare principală">
           {sections.map(([key, title, Icon]) => (
@@ -81,57 +104,6 @@ export function Navigation({ view, go, count }: { view: View; go: Go; count: num
             </Button>
           ))}
         </nav>
-        <div className="shortcuts">
-          <span className="nav-section">Vizualizări</span>
-          <Button
-            className="nav-item"
-            aria-current={
-              page === 'visits' &&
-              !view.folder &&
-              view.staff === account.firstName &&
-              periodFor(view) === 'all'
-                ? 'true'
-                : undefined
-            }
-            onClick={() => go({ page: 'visits', staff: account.firstName })}
-          >
-            <CircleUserRound />
-            Vizitele mele
-          </Button>
-          <Button
-            className="nav-item"
-            aria-current={
-              page === 'visits' && !view.folder && !view.staff && view.period === 'week'
-                ? 'true'
-                : undefined
-            }
-            onClick={() => go({ page: 'visits', period: 'week' })}
-          >
-            <CalendarRange />
-            Săptămâna curentă
-          </Button>
-          <span className="nav-section">Echipa</span>
-          {roster.map((person) => (
-            <Button
-              className="nav-item"
-              key={person.name}
-              aria-label={'Vizitele din această săptămână · ' + person.name + ' ' + person.surname}
-              aria-current={
-                page === 'visits' &&
-                !view.folder &&
-                view.staff === person.name &&
-                view.period === 'week'
-                  ? 'true'
-                  : undefined
-              }
-              onClick={() => go({ page: 'visits', staff: person.name, period: 'week' })}
-              title={'Vizitele din această săptămână · ' + person.name + ' ' + person.surname}
-            >
-              <Avatar name={person.name} />
-              {person.name} {person.surname}
-            </Button>
-          ))}
-        </div>
         <div className="user">
           <Button
             className="help"
@@ -141,20 +113,74 @@ export function Navigation({ view, go, count }: { view: View; go: Go; count: num
             onClick={() => go({ page: 'help' })}
           >
             <CircleHelp />
-            <span>Ajutor</span>
           </Button>
-          <div className="account">
-            <span
+          <div className="team-menu" ref={menu}>
+            <Button
               className="initials"
-              title={`${account.firstName} ${account.lastName} · Cont demonstrativ`}
+              ref={trigger}
+              aria-expanded={expanded}
+              aria-label="Vizualizări și echipă"
+              title={account.firstName + ' ' + account.lastName + ' · Vizualizări și echipă'}
+              onClick={() => setExpanded(!expanded)}
             >
               {account.firstName[0]}
               {account.lastName[0]}
-            </span>
-            <div className="account-name">
-              {account.firstName} {account.lastName}
-              <span>Prototip · Date fictive</span>
-            </div>
+            </Button>
+            {expanded && (
+              <div className="shortcuts" onClick={() => setExpanded(false)}>
+                <span className="nav-section">Vizualizări</span>
+                <Button
+                  className="nav-item"
+                  aria-current={
+                    page === 'visits' &&
+                    !view.folder &&
+                    view.staff === account.firstName &&
+                    periodFor(view) === 'all'
+                      ? 'true'
+                      : undefined
+                  }
+                  onClick={() => go({ page: 'visits', staff: account.firstName })}
+                >
+                  <CircleUserRound />
+                  Vizitele mele
+                </Button>
+                <Button
+                  className="nav-item"
+                  aria-current={
+                    page === 'visits' && !view.folder && !view.staff && view.period === 'week'
+                      ? 'true'
+                      : undefined
+                  }
+                  onClick={() => go({ page: 'visits', period: 'week' })}
+                >
+                  <CalendarRange />
+                  Săptămâna curentă
+                </Button>
+                <span className="nav-section">Echipa</span>
+                {roster.map((person) => (
+                  <Button
+                    className="nav-item"
+                    key={person.name}
+                    aria-label={
+                      'Vizitele din această săptămână · ' + person.name + ' ' + person.surname
+                    }
+                    aria-current={
+                      page === 'visits' &&
+                      !view.folder &&
+                      view.staff === person.name &&
+                      view.period === 'week'
+                        ? 'true'
+                        : undefined
+                    }
+                    onClick={() => go({ page: 'visits', staff: person.name, period: 'week' })}
+                    title={'Vizitele din această săptămână · ' + person.name + ' ' + person.surname}
+                  >
+                    <Avatar name={person.name} />
+                    {person.name} {person.surname}
+                  </Button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -171,70 +197,37 @@ function Empty({ children }: { children: React.ReactNode }) {
   )
 }
 
-function Daily({ entries, go, view }: Pick<Props, 'entries' | 'go' | 'view'>) {
-  const { rows, drafts, visibleVisits } = todayLists(entries)
+function Overview({ rows, drafts, go }: { rows: Entry[]; drafts: Entry[]; go: Go }) {
   const totals = summary(rows)
-  const groups = [
-    { page: 'drafts', name: 'Ciorne', items: drafts, link: 'Vezi toate' },
-    {
-      page: 'visits',
-      name: rows.length || !visibleVisits.length ? 'Vizitele de azi' : 'Vizite recente',
-      items: visibleVisits,
-      link: 'Toate vizitele',
-    },
-  ] as const
   return (
-    <>
-      <div className="view-bar day-summary">
+    <section className="overview" aria-label="Rezumatul zilei">
+      <div className="stats">
         <Button
           aria-label="Vizite confirmate azi"
           onClick={() => go({ page: 'visits', period: 'today' })}
         >
-          <CalendarCheck2 />
-          {totals.count} {totals.count === 1 ? 'vizită' : 'vizite'} azi
+          <span>
+            <CalendarCheck2 /> Vizite confirmate
+          </span>
+          <strong>{totals.count}</strong>
         </Button>
         <Button
           aria-label="Timp în vizite azi"
           onClick={() => go({ page: 'reports', period: 'today' })}
         >
-          <Clock3 />
-          {duration(totals.minutes)}
+          <span>
+            <Clock3 /> Timp în vizite
+          </span>
+          <strong>{duration(totals.minutes)}</strong>
         </Button>
         <Button aria-label="Ciorne în lucru" onClick={() => go({ page: 'drafts' })}>
-          <FilePenLine />
-          {drafts.length} {drafts.length === 1 ? 'ciornă' : 'ciorne'}
+          <span>
+            <FilePenLine /> Ciorne
+          </span>
+          <strong>{drafts.length}</strong>
         </Button>
       </div>
-      {groups.map(({ page, name, items, link }) => (
-        <section className={page === 'visits' ? 'daily' : 'pending-list'} key={page}>
-          <div className="group-heading">
-            <h2>
-              <Status confirmed={page === 'visits'} />
-              {name}
-              <small aria-hidden="true">{items.length}</small>
-            </h2>
-            <Button className="all" onClick={() => go({ page })}>
-              {link}
-              <ArrowRight />
-            </Button>
-          </div>
-          {items.length ? (
-            items.map((row) => (
-              <Row
-                key={row.id}
-                row={row}
-                current={view.id === row.id}
-                open={() => go(recordDestination(view, row))}
-              />
-            ))
-          ) : (
-            <Empty>
-              {page === 'visits' ? 'Nicio vizită confirmată azi.' : 'Nu ai ciorne de completat.'}
-            </Empty>
-          )}
-        </section>
-      ))}
-    </>
+    </section>
   )
 }
 
@@ -245,28 +238,100 @@ export function Dashboard({
   go,
   create,
 }: Props & { create: () => void }) {
-  const home = isToday(view)
-  const [, title, Icon] = sections.find(([key]) => key === view.page) ?? sections[0]
+  const day = today()
+  const { rows, visibleVisits, drafts } = todayLists(entries, day)
+  const home = !view.page || view.page === 'today'
+  const title = sections.find(([key]) => key === view.page)?.[1]
   return (
     <>
-      <div className="workspace-toolbar">
-        <h1>
-          <Icon />
-          {title}
-        </h1>
-        {home && (
-          <span className="day-label">
-            <ChevronRight />
-            {formatDay(today(), true)}
-          </span>
-        )}
-        {view.page === 'visits' && <Folders view={view} go={go} />}
-        <Button className="new-record" onClick={create}>
+      <div className="page-title">
+        <div>
+          <h1>{home ? `Bună, ${account.firstName}!` : title}</h1>
+          <p>
+            {home
+              ? formatDay(day, true)
+              : view.page === 'drafts'
+                ? 'Continuă fișele începute.'
+                : view.page === 'visits'
+                  ? 'Fișele individuale ale vizitelor confirmate. Poți modifica fișele tale.'
+                  : 'Totaluri pe coleg și perioadă, calculate din vizitele active.'}
+          </p>
+        </div>
+        <Button className="primary" onClick={create}>
           <Plus /> Vizită nouă
         </Button>
       </div>
       {home ? (
-        <Daily view={view} entries={entries} go={go} />
+        <>
+          <Overview rows={rows} drafts={drafts} go={go} />
+          <div className="columns today-cards">
+            <section className="card daily">
+              <div className="card-title">
+                <h2>
+                  {rows.length || !visibleVisits.length ? 'Vizitele de azi' : 'Vizite recente'}
+                </h2>
+                <Button className="all" onClick={() => go({ page: 'visits' })}>
+                  Toate vizitele <ArrowRight />
+                </Button>
+              </div>
+              {visibleVisits.length ? (
+                <div className="records">
+                  {visibleVisits.map((row) => (
+                    <Row
+                      key={row.id}
+                      row={row}
+                      home={!!rows.length}
+                      current={view.id === row.id}
+                      open={() => go({ ...view, id: row.id })}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <Empty>Nicio vizită confirmată azi.</Empty>
+              )}
+            </section>
+            <section className="card drafts pending-list">
+              <div className="card-title">
+                <h2>Ciorne</h2>
+                <Button className="all" onClick={() => go({ page: 'drafts' })}>
+                  Vezi toate <ArrowRight />
+                </Button>
+              </div>
+              {drafts.length ? (
+                <div className="draft-list">
+                  {drafts.map((row) => {
+                    const { visit: v, id } = row
+                    return (
+                      <Button
+                        aria-label={recordLabel(row)}
+                        key={id}
+                        className="record"
+                        aria-current={view.id === id || undefined}
+                        aria-expanded={view.id === id}
+                        onClick={() => go({ ...view, id })}
+                      >
+                        <span className="paper">
+                          <FilePenLine />
+                        </span>
+                        <span className="description">
+                          <b>{v.kind ?? 'Vizită nouă'}</b>
+                          <span>
+                            {v.date === day ? 'Azi' : formatDay(v.date)}
+                            {v.start ? ' · ' + v.start : ''}
+                            {v.end ? ' – ' + v.end : ''}
+                          </span>
+                        </span>
+                        <ChevronRight className="chev" />
+                      </Button>
+                    )
+                  })}
+                </div>
+              ) : (
+                <Empty>Nu ai ciorne de completat.</Empty>
+              )}
+            </section>
+          </div>
+        </>
       ) : (
         <Registry management={management} view={view} entries={entries} go={go} />
       )}
@@ -313,7 +378,8 @@ function Registry({ management, view, entries, go }: Props) {
   const [from, to] = dates(view)
   return (
     <>
-      <div className="filters view-bar">
+      {view.page === 'visits' && <Folders view={view} go={go} />}
+      <div className="filters">
         {!reports && (
           <SelectAll rows={rows} management={management} drafts={view.page === 'drafts'} />
         )}
@@ -398,7 +464,7 @@ function Registry({ management, view, entries, go }: Props) {
         <Report rows={rows} view={view} go={go} />
       ) : (
         <section
-          className="records"
+          className="card records"
           data-grouped={(view.page === 'visits' && !view.folder) || undefined}
         >
           {rows.length ? (
@@ -445,7 +511,7 @@ function Report({ rows, view, go }: { rows: Entry[]; view: View; go: Go }) {
   const [start, end] = dates(view)
   return (
     <>
-      <section className="report">
+      <section className="card report">
         <div className="card-title">
           <h2>{start && end ? formatDay(start) + ' – ' + formatDay(end) : 'Rezumat'}</h2>
           <Button className="all" onClick={() => go(reportVisits(view))}>
@@ -473,7 +539,7 @@ function Report({ rows, view, go }: { rows: Entry[]; view: View; go: Go }) {
           </div>
         </div>
       </section>
-      <section className="breakdown">
+      <section className="card breakdown">
         <div className="card-title">
           <h2>Activitate pe coleg</h2>
           <span className="legend">
@@ -538,7 +604,7 @@ export function Help() {
       <div className="page-title">
         <div>
           <h1>Ajutor</h1>
-          <p>Prototip · Hospice Emanuel</p>
+          <p>Hospice Emanuel</p>
         </div>
         <form method="post" action="/logout" data-agent-hidden="">
           <button type="submit" className="secondary">
@@ -546,7 +612,7 @@ export function Help() {
           </button>
         </form>
       </div>
-      <section className="guide">
+      <section className="card guide">
         <h2>Cum înregistrez o vizită?</h2>
         <p>
           Alege „Vizită nouă” sau deschide asistentul și spune „Am fost azi cu Andrei la domiciliu,

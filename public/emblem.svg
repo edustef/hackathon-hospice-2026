@@ -1,2 +1,2 @@
 <svg viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
-<g fill="#434da5"><path id="petal" d="M19 19C9 19 3 15 3 9a6 6 0 0 1 7-6c6 0 9 7 9 16Z"/><use href="#petal" transform="rotate(90 20 20)" fill="#878fdf"/><use href="#petal" transform="rotate(180 20 20)"/><use href="#petal" transform="rotate(270 20 20)" fill="#5e6ad2"/></g></svg>
+<g fill="#086653"><path id="petal" d="M19 19C9 19 3 15 3 9a6 6 0 0 1 7-6c6 0 9 7 9 16Z"/><use href="#petal" transform="rotate(90 20 20)" fill="#65ad82"/><use href="#petal" transform="rotate(180 20 20)"/><use href="#petal" transform="rotate(270 20 20)" fill="#319479"/></g></svg>
