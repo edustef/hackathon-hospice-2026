@@ -141,13 +141,13 @@ export function recordReducer(procedures: Procedure[], actor = defaultActor) {
       return [{ ...row, visit }, ...entries.filter((item) => item !== row)]
     }
     if (change.type === 'review') {
-      if (change.manual.procedure && !procedures.some((p) => p.code === change.manual.procedure))
+      if (change.manual.procedures?.some((item) => !procedures.some((p) => p.code === item.code)))
         return reject()
       return [{ ...row, manual: change.manual }, ...entries.filter((item) => item !== row)]
     }
-    const procedure = procedures.find((p) => p.code === row.manual?.procedure)
+
     if (
-      !readyToConfirm(row, procedure, actor) ||
+      !readyToConfirm(row, procedures, actor) ||
       (!change.separate && matches(entries, row.visit, row, actor).length)
     )
       return reject()

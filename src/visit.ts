@@ -70,5 +70,5 @@ export const questions: Record<ReportKey, string> = {
 export function nextStep(visit: Visit) {
   const missing = reportFields.find((key) => !visit[key]?.trim())
   if (missing) return questions[missing]
-  return 'Alege manual procedura și completează separat documentația medicală și câmpurile reglementate. Vizita este încă o ciornă.'
+  return 'Alege manual procedurile și completează separat documentația medicală și câmpurile reglementate. Vizita este încă o ciornă.'
 }

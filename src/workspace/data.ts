@@ -96,22 +96,28 @@ export const locationSchema = filters
     return view
   })
 export type View = z.infer<typeof locationSchema>
-export const manualSchema = z
+const procedureSelection = z
   .strictObject({
-    register: z
-      .string()
-      .regex(/^\d{0,6}$/)
-      .optional(),
-    procedure: z
-      .string()
-      .regex(/^HC(?:[45]\d|6[0-4])$/)
-      .optional(),
+    code: z.string().regex(/^HC(?:[45]\d|6[0-4])$/),
     doctorOnly: z.boolean().optional(),
-    notes: z.string().max(1200).optional(),
-    documentation: z.boolean(),
-    regulated: z.boolean(),
   })
-  .refine((value) => !value.doctorOnly || value.procedure === 'HC47')
+  .refine((value) => !value.doctorOnly || value.code === 'HC47')
+export type ProcedureSelection = z.infer<typeof procedureSelection>
+export const manualSchema = z.strictObject({
+  register: z
+    .string()
+    .regex(/^\d{0,6}$/)
+    .optional(),
+  procedures: z
+    .array(procedureSelection)
+    .max(25)
+    .refine((items) => new Set(items.map((item) => item.code)).size === items.length)
+    .optional(),
+  notes: z.string().max(1200).optional(),
+  documentation: z.boolean(),
+  regulated: z.boolean(),
+})
+
 export type ManualReview = z.infer<typeof manualSchema>
 export const emptyReview: ManualReview = { documentation: false, regulated: false }
 export const storedEntries = z.array(
@@ -121,7 +127,19 @@ export const storedEntries = z.array(
       confirmed: z.boolean(),
       visit: storedVisit,
       ...metadata,
-      manual: manualSchema.optional(),
+      manual: z
+        .preprocess((value) => {
+          // Existing D1 records held a single selection. Upgrade it on the next save.
+          if (
+            !value ||
+            typeof value !== 'object' ||
+            !('procedure' in value || 'doctorOnly' in value)
+          )
+            return value
+          const { procedure, doctorOnly, ...rest } = value as Record<string, unknown>
+          return { ...rest, procedures: procedure ? [{ code: procedure, doctorOnly }] : [] }
+        }, manualSchema)
+        .optional(),
     })
     .transform((entry) => {
       // Preserve drafts saved in an earlier build without retaining draft folders.

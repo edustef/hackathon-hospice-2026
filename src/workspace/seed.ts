@@ -13,7 +13,7 @@ export function seed(day = today()): LocalEntry[] {
     offset: number,
     staff: string,
     start: string,
-    procedure: string | null,
+    procedure: string | string[] | null,
     confirmed = true,
   ) {
     entries.push({
@@ -23,7 +23,7 @@ export function seed(day = today()): LocalEntry[] {
       visit: homeVisit({ ...blank, date: shift(day, offset), staff, start }),
       ...(procedure && {
         manual: {
-          procedure,
+          procedures: [procedure].flat().map((code) => ({ code })),
           documentation: confirmed,
           regulated: confirmed,
         },
@@ -37,7 +37,7 @@ export function seed(day = today()): LocalEntry[] {
   add(0, 'Eduard, Andrei', '14:00', null, false)
   // Two deliberately incompatible teams for the draft review demo.
   add(-1, 'Eduard', '16:30', 'HC40', false)
-  add(-2, 'Ana, Eduard', '11:00', 'HC61', false)
+  add(-2, 'Ana, Eduard', '11:00', ['HC61', 'HC40'], false)
   const teams = [
     ['Andrei, Elena', 'HC49'],
     ['Eduard', 'HC46'],

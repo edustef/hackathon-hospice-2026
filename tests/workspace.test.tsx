@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { flushSync } from 'react-dom'
 import { Suspense, useState } from 'react'
 import { procedures } from './fixtures'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -64,7 +65,11 @@ function Harness({ initial = {} }: { initial?: View }) {
   return (
     <QueryClientProvider client={client}>
       <Suspense>
-        <Workspace remote={remote} view={view} navigate={async (next) => setView(next)} />
+        <Workspace
+          remote={remote}
+          view={view}
+          navigate={async (next) => flushSync(() => setView(next))}
+        />
       </Suspense>
     </QueryClientProvider>
   )
@@ -318,7 +323,7 @@ test('the same muted call can create two drafts, inspect a report, resume and co
   await screen.findByText('Vizită confirmată')
   expect(screen.queryByText('Confirmă vizita')).toBeNull()
   click('Rapoarte')
-  fireEvent.click(screen.getByText('Eduard'))
+  click('Vizite · Eduard')
   await waitFor(() =>
     expect(document.querySelectorAll('.record').length).toBe(before.totals!.count + 1),
   )
@@ -517,6 +522,7 @@ function checkCoverage(controls: { label: string; action: string }[]) {
         'Confirmă ștergerea',
         'Șterge definitiv',
         'Procedură',
+        'Adaugă procedură',
         'Notițe',
         'Răspuns pentru notițe',
         'Adaugă la notițe',
@@ -952,7 +958,12 @@ test('team visit deletion and permanent removal each wait for a separate human c
 
 test('typed chat corrects the open draft and returns only administrative details', async () => {
   const draft = stored.find((row) => row.id === 'V105')!
-  draft.manual = { procedure: 'HC50', register: '987654', regulated: false, documentation: false }
+  draft.manual = {
+    procedures: [{ code: 'HC50' }],
+    register: '987654',
+    regulated: false,
+    documentation: false,
+  }
   const call = {
     name: 'update_visit',
     arguments: JSON.stringify({ draftId: draft.id, start: '14:45' }),
@@ -994,7 +1005,12 @@ test('typed chat corrects the open draft and returns only administrative details
 
 test('a call starts on the visible draft and tracks the latest view without reopening earlier records', async () => {
   const draft = stored.find((row) => row.id === 'V105')!
-  draft.manual = { procedure: 'HC50', register: '987654', regulated: false, documentation: true }
+  draft.manual = {
+    procedures: [{ code: 'HC50' }],
+    register: '987654',
+    regulated: false,
+    documentation: true,
+  }
   const run = await connect({ id: draft.id })
   const [{ screen: current }] = vi.mocked(startCall).mock.calls[0]
   expect(screen.getByText('Bună! Am ciorna în față. Te ascult.')).toBeTruthy()
@@ -1089,4 +1105,27 @@ test('personal visits and assistant identity follow the chosen demo account', as
     account: { firstName: 'Ana', role: 'Medic' },
   })
   expect(await run('lookup_visits', { staff: 'me' })).toMatchObject({ filters: { staff: 'Ana' } })
+})
+
+test('multiple procedures keep separate prompts, reject duplicates and count as one visit', async () => {
+  await connect({ page: 'drafts', id: 'V105' })
+  const total = summary(stored)
+  fireEvent.change(screen.getByLabelText('Procedură'), { target: { value: 'HC48' } })
+  click('Adaugă procedură')
+  const second = screen.getByLabelText('Procedură 2')
+  expect(second.querySelector('option[value="HC48"]')).toBeNull()
+  fireEvent.change(second, { target: { value: 'HC40' } })
+  expect(screen.getByRole('alert').textContent).toContain('HC40')
+  fireEvent.change(second, { target: { value: 'HC50' } })
+  click('Sari peste întrebare')
+  click('Sari peste întrebare')
+  expect(screen.getByText('Ce resurse pentru autoîngrijire ați lăsat?')).toBeTruthy()
+  fireEvent.click(screen.getByLabelText('Documentație medicală și câmpuri reglementate'))
+  click('Confirmă vizita')
+  await screen.findByText('Vizită confirmată')
+  expect(stored.find((r) => r.id === 'V105')?.manual?.procedures).toEqual([
+    { code: 'HC48' },
+    { code: 'HC50' },
+  ])
+  expect(summary(stored)).toMatchObject({ count: total.count + 1, minutes: total.minutes + 90 })
 })

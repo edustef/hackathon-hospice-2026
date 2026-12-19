@@ -12,7 +12,7 @@ import { matches, type RecordsApi } from '../workspace/records'
 import type { Action } from '../voice/tools'
 import { Dashboard, Help, Navigation } from '../workspace/Dashboard'
 import { RecordList, RecordPager } from '../workspace/Worklist'
-import { procedureError } from '../workspace/procedures'
+import { hasProcedureError } from '../workspace/procedures'
 import { Editor } from '../workspace/Editor'
 import { workspaceActions } from '../workspace/commands'
 import {
@@ -99,14 +99,7 @@ export function Workspace({
   const row = entries.find((e) => e.id === view.id)
   const flagged = new Set(
     entries
-      .filter(
-        (entry) =>
-          editable(entry, actor) &&
-          procedureError(
-            entry,
-            procedures.find((p) => p.code === entry.manual?.procedure),
-          ),
-      )
+      .filter((entry) => editable(entry, actor) && hasProcedureError(entry, procedures))
       .map((entry) => entry.id),
   )
   const home = isToday(view)

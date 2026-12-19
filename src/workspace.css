@@ -1961,3 +1961,38 @@
   color: #4a665c;
   font-size: 12px;
 }
+.initials .active-profile,
+.initials .account-arrow {
+  display: none;
+}
+@media (min-width: 1050px) {
+  .team-menu .initials {
+    display: flex;
+    width: auto;
+    height: 46px;
+    gap: 8px;
+    box-shadow: none;
+    background: none;
+    border-radius: 12px;
+  }
+  .initials > span:first-child {
+    display: grid;
+    place-items: center;
+    width: 37px;
+    height: 37px;
+    border-radius: 50%;
+    background: #d9ebe4;
+  }
+  .initials .active-profile,
+  .initials .account-arrow {
+    display: block;
+    text-align: left;
+  }
+  .initials .active-profile small {
+    display: block;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+}

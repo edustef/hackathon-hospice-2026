@@ -14,6 +14,7 @@ import {
   CalendarCheck2,
   CalendarDays,
   ChartNoAxesColumn,
+  ChevronDown,
   ChevronRight,
   CircleHelp,
   Clock3,
@@ -133,11 +134,18 @@ export function Navigation({
               ref={trigger}
               aria-expanded={expanded}
               aria-label="Vizualizări și echipă"
-              title={account.firstName + ' ' + account.lastName + ' · Vizualizări și echipă'}
+              title={account.firstName + ' ' + account.lastName + ' · Schimbă contul demo'}
               onClick={() => setExpanded(!expanded)}
             >
-              {account.firstName[0]}
-              {account.lastName[0]}
+              <span>
+                {account.firstName[0]}
+                {account.lastName[0]}
+              </span>
+              <span className="active-profile">
+                {account.firstName}
+                <small>{account.role}</small>
+              </span>
+              <ChevronDown className="account-arrow" size={15} />
             </Button>
             {expanded && (
               <div className="shortcuts" onClick={() => setExpanded(false)}>

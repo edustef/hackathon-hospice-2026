@@ -4,24 +4,31 @@ import type { Procedure } from './procedures'
 import './visit-notes.css'
 
 export function VisitNotes({
-  procedure,
+  procedures,
   notes,
   change,
 }: {
-  procedure?: Procedure
+  procedures: Procedure[]
   notes: string
   change: (notes: string) => void
 }) {
-  const [step, setStep] = useState(0)
-  const [answer, setAnswer] = useState('')
-  const question = step === 0 ? procedure?.question : procedure?.followup
-  const next = [notes.trimEnd(), question + ' ' + answer.trim()].filter(Boolean).join('\n')
+  const [skipped, skip] = useState<string[]>([])
+  const prompts = procedures
+    .flatMap((p) => [p.question, p.followup].map((question) => ({ question, code: p.code })))
+    .filter((p) => !skipped.includes(p.question) && !notes.includes(p.question))
+  const prompt = prompts[0]
+  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const question = prompt?.question
+  const answer = answers[question] ?? ''
+  const setAnswer = (value: string) => setAnswers({ ...answers, [question]: value })
+  const next = [notes.trimEnd(), prompt?.code + ' · ' + question + ' ' + answer.trim()]
+    .filter(Boolean)
+    .join('\n')
   const tooLong = next.length > 1200
   function append() {
     if (!answer.trim() || tooLong) return
     change(next)
     setAnswer('')
-    setStep(step + 1)
   }
 
   return (
@@ -38,8 +45,9 @@ export function VisitNotes({
         placeholder="Detalii organizatorice, fără date medicale"
         onChange={(event) => change(event.target.value)}
       />
-      {question && step < 2 && (
+      {question && (
         <div className="note-guide">
+          {procedures.length > 1 && <strong>{prompt.code}</strong>}
           <label htmlFor="note-answer" aria-live="polite">
             {question}
           </label>
@@ -72,9 +80,9 @@ export function VisitNotes({
               <button
                 type="button"
                 aria-label="Sari peste întrebare"
-                onClick={() => setStep(step + 1)}
+                onClick={() => skip([...skipped, question])}
               >
-                {step === 0 ? 'Mai departe' : 'Închide'}
+                {prompts.length > 1 ? 'Mai departe' : 'Închide'}
                 <ChevronRight />
               </button>
             )}

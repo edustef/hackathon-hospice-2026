@@ -2,7 +2,7 @@
 
 A Romanian-language hackathon demo for recording a visit by voice, chat or form. Staff can resume a draft, check the administrative details and confirm it. Reports show active confirmed visits and time by team member and period.
 
-**Use fictional data only.** Everyone with the demo password shares the same fictional account and records. Keep patient details, clinical notes and real register numbers out of the app, including the microphone and chat.
+**Use fictional data only.** Everyone with the demo password can switch between fictional profiles. This is a shared demonstration with no individual credentials. Keep patient details, clinical notes and real register numbers out of the app, including the microphone and chat.
 
 ## Run locally
 
@@ -18,15 +18,15 @@ Set `DEMO_PASSWORD` in `.env.local` to a random password of 16–128 characters.
 
 Run `npm run dev` and open [localhost:3000](http://localhost:3000). Allow microphone access for calls. Sign out under **Ajutor → Deconectare**.
 
-The Cloudflare Worker uses a local D1 database. The first read populates it with fictional visits and drafts. The database ID in the checked-in configuration is a placeholder. No Cloudflare login or remote database is needed for local use.
+The Cloudflare Worker uses a local D1 database. Run `npm run db:local` again after pulling new migrations. D1 holds the procedure catalog, role requirements and two administrative prompts per code. The first read populates fictional visits and drafts. The database ID in the checked-in configuration is a placeholder. No Cloudflare login or remote database is needed for local use.
 
 ## Try a visit
 
-1. Open **Ciorne** and choose the sample home visit starting at 14:00 with Eduard and Andrei. On a fresh database this is today's draft.
-2. Open the assistant. It greets you with the draft already in context. Type or say “Am terminat la trei după-amiază.” Correct it with “De fapt, am terminat la 14:45.” Check that the duration changes from 60 to 45 minutes. You can also enter the times directly.
-3. End the call and wait for **Ciornă salvată**. Check **Rapoarte** for the visit date. The draft stays out of the totals.
-4. Reopen the draft, review the details and use a fictional register number and the two manual acknowledgements to simulate completion of the separate paperwork. Press **Confirmă vizita**.
-5. Check **Vizite** and **Rapoarte** again. The visit counts once overall and appears for each participant. A confirmed correction replaces the original.
+1. Open **Ciorne** as Eduard. Choose V105 and say “De fapt, am început la 14:15.” The home visit ends at 15:45. Only the date, team and start time are editable by the assistant.
+2. Select HC48. Use **Adaugă procedură** to add HC50. Answer a prompt and press **Adaugă** to append it to the editable notes. Use fictional administrative details only.
+3. End the call. The draft stays out of reports until you acknowledge the separate paperwork and press **Confirmă vizita**. Multiple procedures count as one 90-minute visit.
+4. Open the two **De verificat** examples. V106 lacks a doctor for HC40. V107 lacks a physiotherapist for HC61. Check the actual team or correct the procedure. The form and server block confirmation until every selected procedure matches at least one participant. These demo rules and short labels are for rehearsal only.
+5. Click the initials at the top right and choose **Schimbă contul demo**. Switching saves pending edits and opens a fresh conversation. Each profile sees its own drafts and the team's confirmed visits.
 
 ## How it works
 

@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { blank, endLabel, homeVisit, minutes, reportChanges } from '../src/visit'
 import { manualSchema, seed, storedEntries, type LocalEntry } from '../src/workspace/data'
 import { recordReducer } from '../src/workspace/records'
-import { procedureError } from '../src/workspace/procedures'
+import { hasProcedureError } from '../src/workspace/procedures'
 import { roster } from '../src/workspace/roster'
 import { procedures } from './fixtures'
 
@@ -11,7 +11,12 @@ const draft = seed()[4]
 const reviewed = (procedure: string, staff: string, doctorOnly = false): LocalEntry => ({
   ...draft,
   visit: { ...draft.visit, staff },
-  manual: { procedure, doctorOnly, documentation: true, regulated: true, notes: 'Exemplu fictiv' },
+  manual: {
+    procedures: [{ code: procedure, doctorOnly }],
+    documentation: true,
+    regulated: true,
+    notes: 'Exemplu fictiv',
+  },
 })
 const confirm = { type: 'confirm', id: draft.id, separate: false } as const
 
@@ -26,12 +31,7 @@ test('the migrated catalog has two prompts for every code and only known roles',
     for (const role of p.roles.split('|')) expect(role === '*' || roles.has(role)).toBe(true)
   }
   for (const row of seed().filter((row) => row.confirmed)) {
-    expect(
-      procedureError(
-        row,
-        procedures.find((p) => p.code === row.manual?.procedure),
-      ),
-    ).toBe('')
+    expect(hasProcedureError(row, procedures)).toBe(false)
     expect(minutes(row.visit)).toBe(90)
   }
 })
@@ -61,9 +61,9 @@ test('the doctor-only HC47 variant, manual fields and missing paperwork cannot b
   expect(apply([reviewed('HC47', 'Ana', true)], confirm)[0].confirmed).toBe(true)
   expect(manualSchema.safeParse(reviewed('HC41', 'Ana', true).manual).success).toBe(false)
   const { manual } = reviewed('HC41', 'Eduard')
-  for (const patch of [{ procedure: 'HC65' }, { notes: 'a'.repeat(1201) }])
+  for (const patch of [{ procedures: [{ code: 'HC65' }] }, { notes: 'a'.repeat(1201) }])
     expect(manualSchema.safeParse({ ...manual, ...patch }).success).toBe(false)
-  for (const patch of [{ procedure: undefined }, { documentation: false }, { regulated: false }])
+  for (const patch of [{ procedures: undefined }, { documentation: false }, { regulated: false }])
     expect(() => apply([{ ...draft, manual: { ...manual!, ...patch } }], confirm)).toThrow()
   for (const patch of [
     { notes: 'test' },
@@ -88,4 +88,19 @@ test('start edits override forged visit types and ends, roll past midnight and c
   ])
   expect(legacy.visit).toEqual(visit)
   expect(unconfirmed.visit).toEqual(row.visit)
+})
+
+test('all selected procedures must be distinct and supported by the team', () => {
+  const row = reviewed('HC48', 'Eduard')
+  row.manual!.procedures!.push({ code: 'HC40' })
+  expect(() => apply([row], confirm)).toThrow()
+  row.manual!.procedures!.push({ code: 'HC40' })
+  expect(manualSchema.safeParse(row.manual).success).toBe(false)
+  const [legacy] = storedEntries.parse([
+    {
+      ...row,
+      manual: { procedure: 'HC47', doctorOnly: true, documentation: false, regulated: false },
+    },
+  ])
+  expect(legacy.manual?.procedures).toEqual([{ code: 'HC47', doctorOnly: true }])
 })

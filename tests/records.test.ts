@@ -105,7 +105,7 @@ test('a delayed refresh cannot clobber edits, retries preserve order and a faile
   store.change({
     type: 'review',
     id: draft.id,
-    manual: { procedure: 'HC41', register: '1', regulated: true, documentation: true },
+    manual: { procedures: [{ code: 'HC41' }], register: '1', regulated: true, documentation: true },
   })
   expect(await store.flush()).toBe(true)
   expect(save.mock.calls[1][0]).toBe('1')
@@ -140,7 +140,7 @@ test('server mutations enforce ownership, human review and duplicate acknowledge
     ...draft,
     id,
     visit,
-    manual: { procedure: 'HC41', register: '2', documentation: true, regulated: true },
+    manual: { procedures: [{ code: 'HC41' }], register: '2', documentation: true, regulated: true },
   }
   const list = [copy, ...entries]
   expect(() => applyChange(list, { type: 'confirm', id, separate: false })).toThrow()
@@ -221,7 +221,12 @@ test('confirmation drains edits first and refreshes the workspace only after the
   store.change({
     type: 'review',
     id: draft.id,
-    manual: { procedure: 'HC41', register: '123', regulated: true, documentation: true },
+    manual: {
+      procedures: [{ code: 'HC41' }],
+      register: '123',
+      regulated: true,
+      documentation: true,
+    },
   })
   window.dispatchEvent(new Event('focus'))
   expect(load).toHaveBeenCalledOnce()

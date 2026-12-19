@@ -90,3 +90,22 @@
   height: 14px;
   flex: none;
 }
+.procedure-row,
+.sheet .add-procedure,
+.procedure-row button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.procedure-row button,
+.sheet .add-procedure {
+  color: var(--green);
+  min-height: 36px;
+  min-width: 36px;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 550;
+}
+.sheet .add-procedure {
+  margin-top: 4px;
+}
