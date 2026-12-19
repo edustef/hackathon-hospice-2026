@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Suspense, useState } from 'react'
+import { procedures } from './fixtures'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { recordsOptions } from '../src/workspace/useRecords'
 import { createAgent } from '@ui-sdk/react/agent'
@@ -15,7 +16,7 @@ import {
   summary,
   type View,
 } from '../src/workspace/data'
-import { applyChange, type RecordsApi } from '../src/workspace/records'
+import { recordReducer, type RecordsApi } from '../src/workspace/records'
 import { today } from '../src/visit'
 import { destination, workspaceActions } from '../src/workspace/commands'
 import { startCall } from '../src/voice/live'
@@ -30,10 +31,7 @@ HTMLDialogElement.prototype.close ??= function () {
 
 vi.mock('../src/voice/live', () => ({ startCall: vi.fn() }))
 
-const procedures = [
-  { code: 'HC41', label: 'Comunicare' },
-  { code: 'HC50', label: 'Educație pentru autoîngrijire' },
-]
+const applyChange = recordReducer(procedures)
 let stored: LocalEntry[] = seed()
 let version = 0
 const remote: RecordsApi = {
@@ -518,6 +516,10 @@ function checkCoverage(controls: { label: string; action: string }[]) {
         'Confirmă ștergerea',
         'Șterge definitiv',
         'Procedură',
+        'Notițe',
+        'Răspuns pentru notițe',
+        'Adaugă la notițe',
+        'Sari peste întrebare',
         'Documentație medicală și câmpuri reglementate',
         'Este o vizită separată',
         'Reîncarcă pagina',
@@ -1008,5 +1010,66 @@ test('a call starts on the visible draft and tracks the latest view without reop
   await run('navigate', { page: 'reports', period: 'month', staff: 'Ana' })
   expect(current()).toEqual({ page: 'reports', filters: { period: 'month', staff: 'Ana' } })
   expect(startCall).toHaveBeenCalledOnce()
+  expect(stored.filter((row) => !row.confirmed)).toHaveLength(3)
+})
+
+test('procedure warnings follow team edits and guided notes stay outside assistant access', async () => {
+  const run = await connect({ page: 'drafts', id: 'V105' })
+  const select = screen.getByLabelText('Procedură')
+  const confirm = button('Confirmă vizita') as HTMLButtonElement
+  fireEvent.change(select, { target: { value: 'HC40' } })
+  fireEvent.click(screen.getByLabelText('Documentație medicală și câmpuri reglementate'))
+  expect(screen.getByRole('alert').textContent).toContain('necesar un medic')
+  expect(confirm.disabled).toBe(true)
+  expect(await run('update_visit', { draftId: 'V105', staff: 'Eduard, Ana' })).toMatchObject({
+    ok: true,
+  })
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(confirm.disabled).toBe(false)
+  fireEvent.change(screen.getByLabelText('Notițe'), { target: { value: 'Detaliu privat' } })
+  fireEvent.change(screen.getByLabelText('Răspuns pentru notițe'), {
+    target: { value: 'Coordonator fictiv' },
+  })
+  click('Adaugă la notițe')
+  expect(screen.getByText('Ce revenire ați stabilit cu echipa?')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Răspuns pentru notițe'), {
+    target: { value: 'Luni dimineața' },
+  })
+  click('Adaugă la notițe')
+  await screen.findByText('Ciornă salvată')
+  expect(stored[0].manual?.notes).toContain('Luni dimineața')
+  expect(stored[0].manual?.notes).toContain('Coordonator fictiv')
+  expect(stored[0].manual?.notes).toContain('Detaliu privat')
+  expect(JSON.stringify(await run('read_workspace', {}))).not.toMatch(
+    /HC40|Coordonator fictiv|Detaliu privat|Luni dimineața/,
+  )
+  expect(await run('use_control', { ref: 'Notițe', value: 'Schimbat' })).toMatchObject({
+    ok: false,
+  })
+  expect(await run('update_visit', { draftId: 'V105', notes: 'Schimbat' })).toMatchObject({
+    ok: false,
+  })
+  expect(await run('update_visit', { draftId: 'V105', staff: 'Eduard' })).toMatchObject({
+    ok: true,
+  })
+  expect(confirm.disabled).toBe(true)
+  expect(stored[0].confirmed).toBe(false)
+})
+
+test('only mismatched drafts are marked across all lists until corrected', async () => {
+  const run = await connect()
+  expect(document.querySelectorAll('.draft-list .review-badge')).toHaveLength(2)
+  expect(document.querySelectorAll('.daily .review-badge')).toHaveLength(0)
+  await run('navigate', { page: 'drafts' })
+  expect(document.querySelectorAll('.record .review-badge')).toHaveLength(2)
+  await run('navigate', { page: 'open', id: 'V106' })
+  expect(document.querySelectorAll('.inbox-list .review-badge')).toHaveLength(2)
+  expect(screen.getByRole('alert').textContent).toContain('medic')
+  await run('update_visit', { draftId: 'V106', staff: 'Eduard, Ana' })
+  expect(document.querySelectorAll('.inbox-list .review-badge')).toHaveLength(1)
+  await run('navigate', { page: 'open', id: 'V107' })
+  expect(screen.getByRole('alert').textContent).toContain('fizioterapeut')
+  fireEvent.change(screen.getByLabelText('Procedură'), { target: { value: 'HC41' } })
+  expect(document.querySelectorAll('.review-badge')).toHaveLength(0)
   expect(stored.filter((row) => !row.confirmed)).toHaveLength(3)
 })

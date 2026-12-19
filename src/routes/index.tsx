@@ -12,6 +12,7 @@ import { matches, type RecordsApi } from '../workspace/records'
 import type { Action } from '../voice/tools'
 import { Dashboard, Help, Navigation } from '../workspace/Dashboard'
 import { RecordList, RecordPager } from '../workspace/Worklist'
+import { procedureError } from '../workspace/procedures'
 import { Editor } from '../workspace/Editor'
 import { workspaceActions } from '../workspace/commands'
 import {
@@ -85,6 +86,18 @@ export function Workspace({
   const form = useRef<Action | null>(null)
   const lastDraft = useRef<string>(undefined)
   const row = entries.find((e) => e.id === view.id)
+  const flagged = new Set(
+    entries
+      .filter(
+        (entry) =>
+          editable(entry) &&
+          procedureError(
+            entry,
+            procedures.find((p) => p.code === entry.manual?.procedure),
+          ),
+      )
+      .map((entry) => entry.id),
+  )
   const home = isToday(view)
   const dayScroll = useRef<number | null>(null)
   useLayoutEffect(() => {
@@ -204,6 +217,7 @@ export function Workspace({
           {(home || (!view.id && view.page !== 'help')) && (
             <div className={home ? 'today-worklist' : undefined}>
               <Dashboard
+                flagged={flagged}
                 management={management}
                 entries={entries}
                 view={view}
@@ -243,7 +257,7 @@ export function Workspace({
                 />
               </article>
 
-              {!home && <RecordList rows={siblings} view={view} go={go} />}
+              {!home && <RecordList flagged={flagged} rows={siblings} view={view} go={go} />}
             </>
           ) : view.id ? (
             <section className="page-title">

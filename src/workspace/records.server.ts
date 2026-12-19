@@ -1,6 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types'
 import { seed, storedEntries, type LocalEntry } from './data'
-import { applyChange, type Procedure, type SaveInput, type Snapshot } from './records'
+import { catalogQuery, type Procedure } from './procedures'
+import { recordReducer, type SaveInput, type Snapshot } from './records'
 
 async function database() {
   const { env } = await import('cloudflare:workers')
@@ -43,9 +44,9 @@ async function load(db: D1Database): Promise<Snapshot> {
   const [meta, rows, catalog] = await db.batch<{ revision: string; record: string } & Procedure>([
     db.prepare('SELECT revision FROM workspace WHERE id = 1'),
     db.prepare('SELECT record FROM visits ORDER BY position DESC, id'),
-    db.prepare('SELECT code, label FROM procedures ORDER BY code'),
+    db.prepare(catalogQuery),
   ])
-  const procedures = catalog.results.map(({ code, label }) => ({ code, label }))
+  const procedures = catalog.results
   const revision = meta.results[0].revision
   if (revision !== 'empty')
     return {
@@ -66,14 +67,6 @@ export async function writeRecords({ revision, changes }: SaveInput) {
   const db = await database()
   const previous = await load(db)
   if (revision !== previous.revision) return null
-  for (const change of changes) {
-    if (
-      change.type === 'review' &&
-      change.manual.procedure &&
-      !previous.procedures.some((p) => p.code === change.manual.procedure)
-    )
-      throw new Error('Procedură necunoscută.')
-  }
-  const entries = changes.reduce(applyChange, previous.entries)
+  const entries = changes.reduce(recordReducer(previous.procedures), previous.entries)
   return commit(db, previous, entries)
 }

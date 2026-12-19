@@ -1,4 +1,4 @@
-import { VisitProperties } from './Worklist'
+import { ReviewBadge, VisitProperties } from './Worklist'
 import { RecordActions } from './Management'
 import { Button } from '@ui-sdk/react/button'
 import {
@@ -13,7 +13,8 @@ import {
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useState, type ReactNode, type RefObject } from 'react'
 import { VisitFields, useVisitForm } from '../VisitFields'
-import type { Procedure } from './records'
+import { procedureError, readyToConfirm, restrictedManeuver, type Procedure } from './procedures'
+import { VisitNotes } from './VisitNotes'
 import { reportFields, homeVisit, minutes, nextStep, type ReportKey, type Visit } from '../visit'
 import { createVisitActions, type Action } from '../voice/tools'
 import {
@@ -21,7 +22,6 @@ import {
   type Management,
   complete,
   emptyReview,
-  readyToConfirm,
   formatDay,
   type Entry,
   type LocalEntry,
@@ -83,9 +83,10 @@ export function Editor({
   const [accepted, accept] = useState('')
   const signature = JSON.stringify([row.visit, duplicates.map((item) => item.id)])
   const separate = duplicates.length > 0 && accepted === signature
-  const ready = readyToConfirm(row) && (!duplicates.length || separate)
   const manual = row.manual ?? emptyReview
   const procedure = procedures.find((p) => p.code === manual.procedure)
+  const mismatch = procedureError(row, procedure)
+  const ready = readyToConfirm(row, procedure) && (!duplicates.length || separate)
   const total = minutes(row.visit)
   return (
     <>
@@ -135,7 +136,7 @@ export function Editor({
               formatDay(row.visit.date, true)
             ) : saved ? (
               <>
-                <CheckCheck /> Ciornă salvată
+                <CheckCheck /> Ciornă salvată {mismatch && <ReviewBadge />}
               </>
             ) : failed ? (
               'Modificări nesalvate'
@@ -196,6 +197,54 @@ export function Editor({
                   change(homeVisit(form.state.values))
                 }}
               />
+              <div data-agent-hidden="">
+                <label className="procedure">
+                  Procedură
+                  <select
+                    aria-label="Procedură"
+                    aria-invalid={!!mismatch}
+                    aria-describedby={mismatch ? 'procedure-error' : undefined}
+                    value={manual.doctorOnly ? 'HC47-med' : (manual.procedure ?? '')}
+                    onChange={(event) => {
+                      const value = event.target.value
+                      const doctorOnly = value === 'HC47-med'
+                      review({
+                        ...manual,
+                        ...emptyReview,
+                        procedure: doctorOnly ? 'HC47' : value || undefined,
+                        doctorOnly,
+                      })
+                    }}
+                  >
+                    <option value="">Alege procedura</option>
+                    {procedures.map(({ code, label }) =>
+                      code === 'HC47' ? (
+                        <optgroup key={code} label={label}>
+                          <option value="HC47-med">HC47 · {restrictedManeuver}</option>
+                          <option value="HC47">
+                            HC47 · Alte manevre diagnostice și terapeutice
+                          </option>
+                        </optgroup>
+                      ) : (
+                        <option key={code} value={code}>
+                          {code} · {label}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </label>
+                {mismatch && (
+                  <p className="procedure-error" id="procedure-error" role="alert">
+                    {mismatch}
+                  </p>
+                )}
+              </div>
+              <VisitNotes
+                key={manual.procedure}
+                procedure={procedure}
+                notes={manual.notes ?? ''}
+                change={(notes) => review({ ...manual, notes })}
+              />
               <p className="hint">
                 Folosește doar date fictive. Nu introduce date despre pacienți.
               </p>
@@ -243,23 +292,6 @@ export function Editor({
                 <LockKeyhole />
                 Completare manuală
               </h3>
-              <label className="procedure">
-                Procedură
-                <select
-                  aria-label="Procedură"
-                  value={manual.procedure ?? ''}
-                  onChange={(event) =>
-                    review({ ...manual, procedure: event.target.value || undefined })
-                  }
-                >
-                  <option value="">Alege procedura</option>
-                  {procedures.map(({ code, label }) => (
-                    <option key={code} value={code}>
-                      {code} · {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
               <label>
                 <input
                   type="checkbox"
@@ -281,8 +313,13 @@ export function Editor({
               <div className="manual" data-agent-hidden="">
                 <h3>
                   <LockKeyhole />
-                  {procedure ? procedure.code + ' · ' + procedure.label : 'Completare manuală'}
+                  {procedure
+                    ? procedure.code +
+                      ' · ' +
+                      (manual.doctorOnly ? restrictedManeuver : procedure.label)
+                    : 'Completare manuală'}
                 </h3>
+                {manual.notes && <p className="saved-notes">{manual.notes}</p>}
                 {manual.register && <p>Registru nr. {manual.register}</p>}
                 {manual.documentation && manual.regulated && (
                   <p>Verificările manuale au fost confirmate.</p>

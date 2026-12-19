@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
+import { procedures } from './fixtures'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, expect, test, vi } from 'vitest'
 import { seed, type LocalEntry } from '../src/workspace/data'
 import {
-  applyChange,
+  recordReducer,
   matches,
   saveInput,
   type Change,
@@ -13,6 +14,7 @@ import {
 } from '../src/workspace/records'
 import { Conflict, recordsOptions, useRecords } from '../src/workspace/useRecords'
 
+const applyChange = recordReducer(procedures)
 afterEach(cleanup)
 
 async function openWorkspace(remote: RecordsApi) {
@@ -45,7 +47,7 @@ test('a stale client keeps unsaved changes until review, and a clean client sees
   let records = entries
   let version = 0
   const remote: RecordsApi = {
-    load: async () => ({ procedures: [], revision: String(version), entries: records }),
+    load: async () => ({ procedures, revision: String(version), entries: records }),
     save: async (revision, actions) => {
       if (revision !== String(version)) throw new Conflict()
       records = actions.reduce(applyChange, records)
@@ -70,7 +72,7 @@ test('a stale client keeps unsaved changes until review, and a clean client sees
 })
 
 test('a delayed refresh cannot clobber edits, retries preserve order and a failed confirmation never moves the row', async () => {
-  let stored = { procedures: [], entries, revision: '1' }
+  let stored = { procedures, entries, revision: '1' }
   const load = async () => stored
   let resolve!: (value: Awaited<ReturnType<typeof load>>) => void
   const pending = new Promise<Awaited<ReturnType<typeof load>>>((done) => {
@@ -80,7 +82,7 @@ test('a delayed refresh cannot clobber edits, retries preserve order and a faile
     .fn<RecordsApi['save']>()
     .mockRejectedValueOnce(new Error())
     .mockImplementationOnce(async (_, actions) => {
-      stored = { procedures: [], entries: actions.reduce(applyChange, entries), revision: '3' }
+      stored = { procedures, entries: actions.reduce(applyChange, entries), revision: '3' }
       return stored.revision
     })
     .mockRejectedValueOnce(new Error())
@@ -93,7 +95,7 @@ test('a delayed refresh cannot clobber edits, retries preserve order and a faile
   })
   const refreshing = store.snapshot().refresh()
   store.change(edit)
-  resolve({ procedures: [], entries, revision: '2' })
+  resolve({ procedures, entries, revision: '2' })
   await act(async () => {
     await refreshing
   })
@@ -172,7 +174,7 @@ test('the loader cache is reused and edits during a save drain in revision order
   const first = new Promise<void>((resolve) => {
     release = resolve
   })
-  const load = vi.fn(async () => ({ procedures: [], entries: records, revision }))
+  const load = vi.fn(async () => ({ procedures, entries: records, revision }))
   const save = vi.fn<RecordsApi['save']>(async (base, actions) => {
     if (base === '1') await first
     records = actions.reduce(applyChange, records)
@@ -207,7 +209,7 @@ test('the loader cache is reused and edits during a save drain in revision order
 test('confirmation drains edits first and refreshes the workspace only after the commit', async () => {
   let records = entries
   let revision = '1'
-  const load = vi.fn(async () => ({ procedures: [], entries: records, revision }))
+  const load = vi.fn(async () => ({ procedures, entries: records, revision }))
   const save = vi.fn<RecordsApi['save']>(async (base, changes) => {
     if (base !== revision) throw new Conflict()
     records = changes.reduce(applyChange, records)

@@ -1,7 +1,13 @@
 import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { loadWorkspace, saveWorkspace } from './recordFunctions'
-import { applyChange, type Change, type RecordsApi, type SaveInput, type Snapshot } from './records'
+import {
+  recordReducer,
+  type Change,
+  type RecordsApi,
+  type SaveInput,
+  type Snapshot,
+} from './records'
 
 export class Conflict extends Error {}
 
@@ -72,7 +78,7 @@ export function useRecords(remote = api) {
     async (changes: Change[]) => {
       try {
         const base = client.getQueryData<CachedRecords>(queryKey)!
-        const entries = changes.reduce(applyChange, base.entries)
+        const entries = changes.reduce(recordReducer(base.procedures), base.entries)
         const revision = await mutateAsync({ revision: base.revision, changes })
         client.setQueryData(queryKey, { ...base, entries, revision })
         setProblem('')
@@ -162,7 +168,7 @@ export function useRecords(remote = api) {
 
   return {
     procedures: data.procedures,
-    entries: edits.reduce(applyChange, data.entries),
+    entries: edits.reduce(recordReducer(data.procedures), data.entries),
     generation: data.generation,
     busy,
     saved: !edits.length,

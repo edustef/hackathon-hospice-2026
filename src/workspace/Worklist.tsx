@@ -1,6 +1,7 @@
 import { Button } from '@ui-sdk/react/button'
 import {
   CalendarDays,
+  TriangleAlert,
   Building2,
   Phone,
   FilePenLine,
@@ -72,7 +73,17 @@ function TypeIcon({ kind }: { kind: string | null }) {
   )
 }
 
+export function ReviewBadge() {
+  return (
+    <span data-agent-hidden="" className="review-badge">
+      <TriangleAlert aria-hidden="true" />
+      De verificat
+    </span>
+  )
+}
+
 export function Row({
+  flagged,
   row,
   open,
   home = false,
@@ -80,6 +91,7 @@ export function Row({
 }: {
   row: Entry
   open: () => void
+  flagged?: boolean
   home?: boolean
   current?: boolean
 }) {
@@ -88,6 +100,7 @@ export function Row({
   return (
     <Button
       aria-label={recordLabel(row)}
+      aria-description={flagged ? 'De verificat' : undefined}
       className="record"
       aria-current={current || undefined}
       aria-expanded={current}
@@ -96,7 +109,7 @@ export function Row({
       <TypeIcon kind={v.kind} />
       <span className="description">
         <b>
-          {v.kind ?? 'Vizită nouă'}
+          {flagged ? <ReviewBadge /> : (v.kind ?? 'Vizită nouă')}
           {v.locality && ' · ' + v.locality}
         </b>
         <span>
@@ -157,7 +170,12 @@ export function RecordPager({ rows, view, go }: RecordNavigation) {
   )
 }
 
-export function RecordList({ view, rows, go }: RecordNavigation) {
+export function RecordList({
+  view,
+  rows,
+  go,
+  flagged,
+}: RecordNavigation & { flagged: Set<string> }) {
   const active = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     active.current?.scrollIntoView?.({ block: 'nearest' })
@@ -178,11 +196,12 @@ export function RecordList({ view, rows, go }: RecordNavigation) {
               ref={current ? active : undefined}
               aria-current={current ? 'true' : undefined}
               aria-label={recordLabel(row)}
+              aria-description={flagged.has(row.id) ? 'De verificat' : undefined}
               onClick={() => go({ ...view, id: row.id })}
             >
               <Status confirmed={row.confirmed} />
               <span>
-                <b>{row.visit.kind || 'Vizită fără tip'}</b>
+                <b>{flagged.has(row.id) ? <ReviewBadge /> : row.visit.kind || 'Vizită fără tip'}</b>
                 <small>{row.visit.staff || 'Fără participanți'}</small>
               </span>
               <span className="inbox-date">

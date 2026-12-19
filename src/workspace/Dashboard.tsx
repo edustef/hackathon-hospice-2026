@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Avatar, Row } from './Worklist'
+import { Avatar, Row, ReviewBadge } from './Worklist'
 import { roster } from './roster'
 import { Folders, SelectAll, SelectionActions, SelectRow } from './Management'
 import { Button } from '@ui-sdk/react/button'
@@ -50,7 +50,7 @@ import {
 } from './data'
 
 type Go = (view: View, replace?: boolean) => void
-type Props = { management: Management; entries: Entry[]; view: View; go: Go }
+type Props = { flagged?: Set<string>; management: Management; entries: Entry[]; view: View; go: Go }
 const sections = [
   ['today', pageTitles.today, LayoutGrid],
   ['visits', pageTitles.visits, CalendarDays],
@@ -233,6 +233,7 @@ function Overview({ rows, drafts, go }: { rows: Entry[]; drafts: Entry[]; go: Go
 }
 
 export function Dashboard({
+  flagged,
   management,
   entries,
   view,
@@ -305,6 +306,7 @@ export function Dashboard({
                     return (
                       <Button
                         aria-label={recordLabel(row)}
+                        aria-description={flagged?.has(id) ? 'De verificat' : undefined}
                         key={id}
                         className="record"
                         aria-current={view.id === id || undefined}
@@ -315,7 +317,7 @@ export function Dashboard({
                           <FilePenLine />
                         </span>
                         <span className="description">
-                          <b>{v.kind ?? 'Vizită nouă'}</b>
+                          <b>{flagged?.has(id) ? <ReviewBadge /> : (v.kind ?? 'Vizită nouă')}</b>
                           <span>
                             {v.date === day ? 'Azi' : formatDay(v.date)}
                             {v.start ? ' · ' + v.start : ''}
@@ -334,7 +336,7 @@ export function Dashboard({
           </div>
         </>
       ) : (
-        <Registry management={management} view={view} entries={entries} go={go} />
+        <Registry flagged={flagged} management={management} view={view} entries={entries} go={go} />
       )}
     </>
   )
@@ -367,7 +369,7 @@ function Picker({
   )
 }
 
-function Registry({ management, view, entries, go }: Props) {
+function Registry({ flagged, management, view, entries, go }: Props) {
   const [expanded, setExpanded] = useState(false)
   const reports = view.page === 'reports'
   const period = periodFor(view)
@@ -515,7 +517,11 @@ function Registry({ management, view, entries, go }: Props) {
                     data-selected={management.selected.includes(row.id) || undefined}
                   >
                     <SelectRow row={row} management={management} />
-                    <Row row={row} open={() => go({ ...view, id: row.id })} />
+                    <Row
+                      flagged={flagged?.has(row.id)}
+                      row={row}
+                      open={() => go({ ...view, id: row.id })}
+                    />
                   </div>
                 </div>
               )

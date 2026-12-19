@@ -5,10 +5,16 @@ export const roster = [
   { name: 'Eduard', surname: 'Popescu', role: 'Asistent medical' },
   { name: 'Ana', surname: 'Radu', role: 'Medic' },
   { name: 'Andrei', surname: 'Matei', role: 'Asistent medical' },
-  { name: 'Elena', surname: 'Munteanu', role: 'Asistentă socială' },
+  { name: 'Elena', surname: 'Munteanu', role: 'Asistent social' },
   { name: 'Ioana', surname: 'Stan', role: 'Psiholog' },
-  { name: 'Mihai', surname: 'Rus', role: 'Kinetoterapeut' },
-  { name: 'Sofia', surname: 'Marin', role: 'Asistentă medicală' },
+  { name: 'Mihai', surname: 'Rus', role: 'Fizioterapeut' },
+  { name: 'Sofia', surname: 'Marin', role: 'Asistent medical' },
+  { name: 'Radu', surname: 'Dinu', role: 'Medic' },
+  { name: 'Diana', surname: 'Toma', role: 'Medic' },
+  { name: 'Irina', surname: 'Oprea', role: 'Psiholog' },
+  { name: 'Vlad', surname: 'Ilie', role: 'Fizioterapeut' },
+  { name: 'Maria', surname: 'Ene', role: 'Asistent medical' },
+  { name: 'Paul', surname: 'Luca', role: 'Asistent social' },
 ]
 export function resolveParticipants(input: string) {
   const names = uniqueNames(

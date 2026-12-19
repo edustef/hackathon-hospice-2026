@@ -1073,24 +1073,6 @@
   margin-top: -7px;
   line-height: 1.5;
 }
-.manual .procedure {
-  min-width: 0;
-  display: grid;
-  gap: 6px;
-  font-weight: 550;
-  font-size: 13px;
-}
-.procedure select {
-  text-overflow: ellipsis;
-  color: inherit;
-  background: white;
-  border: 1px solid #afbfbb;
-  border-radius: 9px;
-  padding: 10px 12px;
-  width: 100%;
-  min-width: 0;
-  font: inherit;
-}
 .manual input[type='checkbox'] {
   width: 17px;
   height: 17px;

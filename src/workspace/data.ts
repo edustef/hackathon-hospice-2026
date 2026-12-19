@@ -96,29 +96,24 @@ export const locationSchema = filters
     return view
   })
 export type View = z.infer<typeof locationSchema>
-export const manualSchema = z.strictObject({
-  register: z
-    .string()
-    .regex(/^\d{0,6}$/)
-    .optional(),
-  procedure: z
-    .string()
-    .regex(/^HC(?:[45]\d|6[0-4])$/)
-    .optional(),
-  documentation: z.boolean(),
-  regulated: z.boolean(),
-})
+export const manualSchema = z
+  .strictObject({
+    register: z
+      .string()
+      .regex(/^\d{0,6}$/)
+      .optional(),
+    procedure: z
+      .string()
+      .regex(/^HC(?:[45]\d|6[0-4])$/)
+      .optional(),
+    doctorOnly: z.boolean().optional(),
+    notes: z.string().max(1200).optional(),
+    documentation: z.boolean(),
+    regulated: z.boolean(),
+  })
+  .refine((value) => !value.doctorOnly || value.procedure === 'HC47')
 export type ManualReview = z.infer<typeof manualSchema>
 export const emptyReview: ManualReview = { documentation: false, regulated: false }
-export function readyToConfirm(row: LocalEntry) {
-  return (
-    editable(row) &&
-    complete(row.visit) &&
-    !!row.manual?.procedure &&
-    row.manual.documentation &&
-    row.manual.regulated
-  )
-}
 export const storedEntries = z.array(
   z
     .strictObject({

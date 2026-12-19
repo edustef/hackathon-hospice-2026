@@ -1,0 +1,92 @@
+.sheet .procedure,
+.visit-notes {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  margin-top: 16px;
+  font-size: 14px;
+  color: #354d49;
+}
+.sheet .procedure select,
+.visit-notes textarea,
+.note-guide input {
+  width: 100%;
+  min-width: 0;
+  color: inherit;
+  background: white;
+  border: 1px solid #afbfbb;
+  border-radius: 9px;
+  font: inherit;
+  padding: 10px 12px;
+}
+.sheet .procedure select {
+  text-overflow: ellipsis;
+}
+.visit-notes textarea {
+  resize: vertical;
+  line-height: 1.45;
+}
+.visit-notes label span {
+  color: #61736e;
+  font-size: 12px;
+  margin-left: 6px;
+}
+.note-guide {
+  display: grid;
+  gap: 8px;
+  background: #f0f7f4;
+  padding: 12px;
+  border-radius: 10px;
+}
+.note-guide div,
+.note-guide button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.note-guide button {
+  flex-shrink: 0;
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 40px;
+  padding: 0 4px;
+}
+.note-guide button svg {
+  width: 16px;
+  height: 16px;
+}
+.sheet .procedure select[aria-invalid='true'] {
+  border-color: #b54130;
+}
+.sheet .procedure-error,
+.note-guide p {
+  margin: 6px 0 0;
+  color: #a73222;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.manual .saved-notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.workspace .review-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #fff0d3;
+  color: #85440a;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.workspace .review-badge svg {
+  color: inherit;
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
