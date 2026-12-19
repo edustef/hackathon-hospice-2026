@@ -1,0 +1,298 @@
+import { VisitProperties, Status } from './Worklist'
+import { RecordActions } from './Management'
+import { Button } from '@ui-sdk/react/button'
+import {
+  ArrowLeft,
+  X,
+  Check,
+  CheckCheck,
+  ClipboardPenLine,
+  ChevronRight,
+  LockKeyhole,
+} from 'lucide-react'
+import { useEffect, useLayoutEffect, useState, type ReactNode, type RefObject } from 'react'
+import { VisitFields, useVisitForm } from '../VisitFields'
+import { fields, minutes, nextStep, type ReportKey, type Visit } from '../visit'
+import { createVisitActions, type Action } from '../voice/tools'
+import {
+  editable,
+  type Management,
+  complete,
+  emptyReview,
+  readyToConfirm,
+  formatDay,
+  type Entry,
+  type LocalEntry,
+  type ManualReview,
+} from './data'
+
+export function Editor({
+  row,
+  inToday,
+  pager,
+  duplicates,
+  open,
+  review,
+  bridge,
+  back,
+  change,
+  confirm,
+  management,
+  saved,
+  failed,
+}: {
+  inToday: boolean
+  pager: ReactNode
+  row: LocalEntry
+  duplicates: Entry[]
+  open: (row: Entry) => Promise<void>
+  review: (value: ManualReview) => void
+  bridge: RefObject<Action | null>
+  back: () => void
+  change: (visit: Visit) => void
+  confirm: (separate: boolean) => void
+  management: Management
+  saved: boolean
+  failed: boolean
+}) {
+  const [highlight, setHighlight] = useState<ReportKey[]>([])
+  const editing = editable(row)
+  const [error, setError] = useState('')
+  const form = useVisitForm(row.visit)
+  useLayoutEffect(() => {
+    if (!editing) return
+    const action: Action = createVisitActions(
+      () => form.state.values,
+      setError,
+      () => bridge.current === action,
+    )
+    bridge.current = action
+    return () => {
+      bridge.current = null
+    }
+  }, [bridge, form, editing])
+  useEffect(() => {
+    if (!highlight.length) return
+    const timeout = setTimeout(() => setHighlight([]), 1700)
+    return () => clearTimeout(timeout)
+  }, [highlight])
+  const [accepted, accept] = useState('')
+  const signature = JSON.stringify([row.visit, duplicates.map((item) => item.id)])
+  const separate = duplicates.length > 0 && accepted === signature
+  const ready = readyToConfirm(row) && (!duplicates.length || separate)
+  const manual = row.manual ?? emptyReview
+  const total = minutes(row.visit)
+  return (
+    <>
+      <div className="document-toolbar">
+        {inToday ? (
+          <>
+            <Button
+              className="close-detail"
+              aria-label="Închide detaliile"
+              title="Închide detaliile"
+              onClick={back}
+            >
+              <X />
+            </Button>
+            <span className="crumb">{row.id}</span>
+          </>
+        ) : (
+          <>
+            {' '}
+            <Button
+              className="back"
+              aria-label={row.confirmed ? 'Înapoi la lista de vizite' : 'Înapoi la lista de ciorne'}
+              onClick={back}
+            >
+              <ArrowLeft /> {row.confirmed ? 'Vizite' : 'Ciorne'}
+            </Button>
+            <span className="crumb">
+              <ChevronRight />
+              {row.id}
+            </span>
+          </>
+        )}
+        {pager}
+        <RecordActions rows={[row]} management={management} />
+      </div>
+      <div className="document-body">
+        <div className="document-meta">
+          <Status confirmed={row.confirmed} />
+          {row.confirmed ? <h2>Vizită confirmată</h2> : row.revises ? 'Corectare' : 'Ciornă'}
+          {row.folder && (row.folder === 'archive' ? ' · În arhivă' : ' · Ștearsă recent')}
+          {editing && (
+            <span aria-live="polite">
+              {saved ? (
+                <>
+                  <CheckCheck /> Ciornă salvată
+                </>
+              ) : failed ? (
+                'Modificări nesalvate'
+              ) : (
+                'Se salvează…'
+              )}
+            </span>
+          )}
+        </div>
+        <h1>
+          {row.confirmed ? row.visit.kind : row.revises ? 'Corectează vizita' : 'Fișa vizitei'}
+        </h1>
+        {row.revises && (
+          <p className="correction-note">
+            Corectezi fișa {row.revises}. Vizita originală rămâne în rapoarte până confirmi
+            modificările.
+          </p>
+        )}
+        {duplicates.length > 0 && (
+          <section className="warning duplicates" aria-label="Posibil duplicat">
+            <div role="status">
+              <strong>Verifică dacă este aceeași vizită</strong>
+              <p>
+                {formatDay(row.visit.date)} · {row.visit.start} · {row.visit.kind} ·{' '}
+                {row.visit.staff}
+              </p>
+            </div>
+            {duplicates.map((item) => (
+              <Button className="secondary" key={item.id} onClick={() => open(item)}>
+                {item.confirmed ? 'Deschide vizita' : 'Deschide ciorna'} {item.id}
+              </Button>
+            ))}
+            <label data-agent-hidden="">
+              <input
+                type="checkbox"
+                aria-label="Este o vizită separată"
+                checked={separate}
+                onChange={(event) => accept(event.target.checked ? signature : '')}
+              />
+              Este o vizită separată
+            </label>
+          </section>
+        )}
+        <section className="sheet">
+          {!editing ? (
+            <VisitProperties row={row} />
+          ) : (
+            <>
+              <VisitFields
+                form={form}
+                highlight={highlight}
+                change={(key, value, source) => {
+                  if (form.state.values[key] === value) return
+                  setError('')
+                  form.setFieldValue(key, value)
+                  setHighlight((keys) => [
+                    ...keys.filter((k) => k !== key),
+                    ...(source === 'agent' ? [key] : []),
+                  ])
+                  change({ ...form.state.values })
+                }}
+              />
+              <p className="hint">
+                Folosește doar date fictive. Nu introduce date despre pacienți.
+              </p>
+              {error && (
+                <p role="alert" className="error">
+                  {error}
+                </p>
+              )}
+            </>
+          )}
+        </section>
+        <aside className="review">
+          {editing && (
+            <h2>
+              <ClipboardPenLine /> Verifică fișa
+            </h2>
+          )}
+          {editing && (
+            <p aria-live="polite">
+              {ready
+                ? 'Verifică datele înainte de confirmare. După confirmare, vizita intră în rapoarte.'
+                : duplicates.length && !separate
+                  ? 'Verifică fișa găsită înainte de confirmare.'
+                  : complete(row.visit)
+                    ? 'Completează secțiunea manuală pentru a confirma vizita.'
+                    : fields.every((key) => row.visit[key]?.trim()) && (total ?? 0) > 0
+                      ? 'Verifică numele colegilor.'
+                      : nextStep(row.visit)}
+            </p>
+          )}
+          {editing ? (
+            <section className="manual" data-agent-hidden="">
+              <h3>
+                <LockKeyhole />
+                Completare manuală
+              </h3>
+              <p>Exemplu pentru demo. Doar tu poți completa această secțiune.</p>
+              <label className="register">
+                Număr în registru
+                <input
+                  aria-label="Număr în registru"
+                  inputMode="numeric"
+                  placeholder="ex. 1248"
+                  value={manual.register}
+                  maxLength={6}
+                  onChange={(event) =>
+                    review({ ...manual, register: event.target.value.replace(/\D/g, '') })
+                  }
+                />
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  aria-label="Documentație medicală"
+                  checked={manual.documentation}
+                  onChange={(event) => review({ ...manual, documentation: event.target.checked })}
+                />
+                Am completat separat documentația medicală.
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  aria-label="Câmpuri reglementate"
+                  checked={manual.regulated}
+                  onChange={(event) => review({ ...manual, regulated: event.target.checked })}
+                />
+                Am completat câmpurile reglementate în formularul Hospice.
+              </label>
+            </section>
+          ) : (
+            row.manual && (
+              <div className="manual" data-agent-hidden="">
+                <h3>
+                  <LockKeyhole />
+                  Registru nr. {manual.register}
+                </h3>
+                <p>Verificările manuale au fost confirmate.</p>
+              </div>
+            )
+          )}
+          {!editing ? (
+            !inToday && (
+              <Button className="secondary" onClick={back}>
+                {row.confirmed ? 'Înapoi la vizite' : 'Înapoi la ciorne'}
+              </Button>
+            )
+          ) : (
+            <>
+              <div className="submit-actions">
+                <button
+                  data-agent-hidden=""
+                  className="primary"
+                  disabled={!ready}
+                  onClick={() => confirm(separate)}
+                >
+                  <Check /> Confirmă vizita
+                </button>
+                <Button className="secondary" onClick={back}>
+                  Închide ciorna
+                </Button>
+              </div>
+            </>
+          )}
+        </aside>
+      </div>
+    </>
+  )
+}

@@ -1,0 +1,143 @@
+import { z } from 'zod'
+import type { Visit } from '../visit'
+import {
+  canManage,
+  editable,
+  emptyReview,
+  fold,
+  manualSchema,
+  newDraft,
+  owned,
+  readyToConfirm,
+  storedVisit,
+  team,
+  type Entry,
+  type LocalEntry,
+} from './data'
+import { resolveParticipants } from './roster'
+
+export function matches(entries: Entry[], visit: Visit, current?: Entry) {
+  const people = team(visit).map(fold).sort().join(',')
+  if (!visit.date || !visit.start || !visit.kind || !people) return []
+  return entries.filter(
+    (row) =>
+      row.id !== current?.id &&
+      row.id !== current?.revises &&
+      !row.folder &&
+      (row.confirmed || editable(row)) &&
+      row.visit.date === visit.date &&
+      row.visit.start === visit.start &&
+      row.visit.kind === visit.kind &&
+      team(row.visit).map(fold).sort().join(',') === people,
+  )
+}
+
+const id = z.string().min(1).max(64)
+const ids = z.array(id).min(1).max(500)
+export const changeSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('create'),
+    id: z.string().regex(/^V-[a-f0-9]{8}$/),
+    revises: id.optional(),
+  }),
+  z.strictObject({ type: z.literal('visit'), id, visit: storedVisit }),
+  z.strictObject({ type: z.literal('review'), id, manual: manualSchema }),
+  z.strictObject({ type: z.literal('confirm'), id, separate: z.boolean() }),
+  z.strictObject({
+    type: z.literal('move'),
+    ids,
+    folder: z.enum(['archive', 'trash']).optional(),
+    movedAt: z.number().int().positive(),
+  }),
+  z.strictObject({ type: z.literal('deleteDrafts'), ids }),
+  z.strictObject({ type: z.literal('purgeVisits'), ids }),
+])
+export const saveInput = z.strictObject({
+  revision: z.uuid(),
+  changes: z.array(changeSchema).min(1).max(100),
+})
+export type SaveInput = z.infer<typeof saveInput>
+export type Change = z.infer<typeof changeSchema>
+export type Snapshot = { entries: LocalEntry[]; revision: string }
+export type RecordsApi = {
+  load: (signal?: AbortSignal) => Promise<Snapshot>
+  save: (revision: string, changes: Change[]) => Promise<string>
+}
+
+export function applyChange(entries: LocalEntry[], change: Change): LocalEntry[] {
+  const reject = (): never => {
+    throw new Error('Modificare nepermisă.')
+  }
+  if ('ids' in change) {
+    const targets = entries.filter((row) => change.ids.includes(row.id))
+    if (targets.length !== change.ids.length) return reject()
+    if (change.type === 'purgeVisits') {
+      if (!targets.every((row) => row.confirmed && row.folder === 'trash')) return reject()
+      return entries
+        .filter((row) => !targets.includes(row))
+        .map((row) =>
+          row.revises && change.ids.includes(row.revises) ? { ...row, revises: undefined } : row,
+        )
+    }
+    if (change.type === 'deleteDrafts') {
+      if (targets.some((row) => row.confirmed || row.folder)) return reject()
+      return entries.filter((row) => !targets.includes(row))
+    }
+    if (
+      targets.some(
+        (row) =>
+          !canManage(row, change.folder ?? 'restore') ||
+          !row.confirmed ||
+          (change.folder
+            ? row.folder === 'trash' || (row.folder && change.folder === 'archive')
+            : !row.folder),
+      )
+    )
+      return reject()
+    return entries.map((row) =>
+      targets.includes(row) ? { ...row, folder: change.folder, movedAt: change.movedAt } : row,
+    )
+  }
+  const row = entries.find((item) => item.id === change.id)
+  if (change.type === 'create') {
+    if (row) return reject()
+    const draft: LocalEntry = newDraft(change.id)
+    if (change.revises) {
+      const original = entries.find((item) => item.id === change.revises)
+      if (
+        !original?.confirmed ||
+        original.folder ||
+        !owned(original) ||
+        entries.some((item) => item.revises === original.id)
+      )
+        return reject()
+      draft.revises = original.id
+      draft.visit = { ...original.visit }
+      draft.manual = { ...emptyReview, register: original.manual?.register ?? '' }
+    }
+    return [draft, ...entries]
+  }
+  if (!row || !editable(row)) return reject()
+  if (change.type === 'visit') {
+    const visit = { ...change.visit }
+    if (visit.staff) {
+      const people = resolveParticipants(visit.staff)
+      if (!people) return reject()
+      visit.staff = people.join(', ')
+    }
+    return [{ ...row, visit }, ...entries.filter((item) => item !== row)]
+  }
+  if (change.type === 'review')
+    return [{ ...row, manual: change.manual }, ...entries.filter((item) => item !== row)]
+  if (!readyToConfirm(row) || (!change.separate && matches(entries, row.visit, row).length))
+    return reject()
+  const original = entries.find((item) => item.id === row.revises)
+  if (row.revises && (!original?.confirmed || original.folder || !owned(original))) return reject()
+  return entries
+    .filter((item) => item !== original)
+    .map((item) =>
+      item === row
+        ? { ...row, id: original?.id ?? row.id, confirmed: true, revises: undefined }
+        : item,
+    )
+}

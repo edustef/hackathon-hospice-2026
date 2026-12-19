@@ -1,0 +1,117 @@
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+
+type LoginLimit = { limit: (options: { key: string }) => Promise<{ success: boolean }> }
+export type Access = { DEMO_PASSWORD: string; LOGINS: LoginLimit }
+const name = '__Host-hospice'
+const lifetime = 7 * 86400
+const digest = (text: string) => createHash('sha256').update(text).digest()
+const sign = (key: string, origin: string, expires: string) =>
+  createHmac('sha256', key)
+    .update(origin + '|' + expires)
+    .digest('hex')
+
+function redirect(value: string) {
+  return new Response(null, {
+    status: 303,
+    headers: {
+      Location: '/',
+      'Cache-Control': 'no-store',
+      'Set-Cookie':
+        name +
+        '=' +
+        value +
+        '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=' +
+        (value ? lifetime : 0),
+    },
+  })
+}
+
+function login(error = '', status = 200) {
+  return new Response(
+    `<!doctype html>
+<html lang="ro"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acces · Hospice Emanuel</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f4f5;color:#222326;font:14px/1.5 system-ui,sans-serif;min-height:100svh;display:grid;place-items:center;padding:20px}
+main{width:min(100%,390px);margin-bottom:6vh}
+header{display:flex;align-items:center;gap:10px;font-size:16px;color:#222326;letter-spacing:-.4px;margin:0 0 18px}
+img{width:25px}
+form{padding:clamp(20px,6vw,32px);border:1px solid #e6e6e7;background:white;border-radius:10px;box-shadow:0 2px 6px #15162208}
+h1{font-size:21px;font-weight:600;margin:0 0 21px;letter-spacing:-.6px}
+label{font-weight:550;font-size:14px}
+input,button{width:100%;font:inherit;border:1px solid #c8c9cf;border-radius:6px;padding:8px 11px;display:block;margin-top:6px}
+button{color:white;background:#5e6ad2;border-color:transparent;font-weight:600;cursor:pointer;margin-top:20px}
+button:hover{background:#515dbc}
+:focus-visible{outline:2px solid #5e6ad2;outline-offset:3px}
+p{font-size:14px;color:#9a2732;margin-bottom:0}
+small{display:block;color:#666970;text-align:center;margin-top:18px}
+</style></head>
+<body><main><header><img src="/emblem.svg" alt=""><span><b>Hospice</b> Emanuel</span></header>
+<form method="post" action="/login">
+<h1>Acces la aplicație</h1>
+<label>Parolă<input name="password" type="password" autocomplete="current-password" maxlength="128" required autofocus></label>
+${error ? '<p role="alert">' + error + '</p>' : ''}
+<button>Intră în aplicație</button></form>
+<small>Folosește doar date fictive.</small></main></body></html>`,
+    {
+      status,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Content-Security-Policy':
+          "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'unsafe-inline'; img-src 'self'",
+      },
+    },
+  )
+}
+
+export async function gate(request: Request, env: Access): Promise<Response | null> {
+  const { pathname, origin } = new URL(request.url)
+  const password = env.DEMO_PASSWORD
+  if (!password || password.length < 16) return new Response('Acces indisponibil.', { status: 503 })
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    if (request.method !== 'POST' || request.headers.get('Origin') !== origin)
+      return new Response(null, { status: 403 })
+    if (pathname === '/logout') return redirect('')
+    if (pathname === '/login') {
+      const key = request.headers.get('CF-Connecting-IP') || 'local'
+      if (!(await env.LOGINS.limit({ key })).success)
+        return login('Prea multe încercări. Încearcă din nou peste un minut.', 429)
+      if (
+        !request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded') ||
+        Number(request.headers.get('content-length') ?? Infinity) > 1024
+      )
+        return login('Formular invalid.', 400)
+      const input = new URLSearchParams(await request.text()).get('password') ?? ''
+      if (!timingSafeEqual(digest(input), digest(password)))
+        return login('Parola este incorectă.', 401)
+      const expires = String(Math.floor(Date.now() / 1000) + lifetime)
+      return redirect(expires + '.' + sign(password, origin, expires))
+    }
+  }
+  const cookie = request.headers
+    .get('Cookie')
+    ?.split(';')
+    .map((s) => s.trim())
+    .find((s) => s.startsWith(name + '='))
+  const match = cookie?.slice(name.length + 1).match(/^(\d{10})\.([0-9a-f]{64})$/)
+  if (
+    match &&
+    Number(match[1]) * 1000 > Date.now() &&
+    timingSafeEqual(digest(match[2]), digest(sign(password, origin, match[1])))
+  )
+    return null
+  if (
+    request.method === 'GET' &&
+    !pathname.startsWith('/api/') &&
+    !pathname.startsWith('/_serverFn/') &&
+    !pathname.startsWith('/assets/')
+  )
+    return login()
+  return Response.json(
+    { error: 'Autentifică-te din nou.' },
+    { status: 401, headers: { 'Cache-Control': 'no-store' } },
+  )
+}

@@ -1,0 +1,243 @@
+import { Button } from '@ui-sdk/react/button'
+import {
+  CalendarDays,
+  Check,
+  ChevronUp,
+  ChevronDown,
+  Timer,
+  CircleDashed,
+  Clock3,
+  House,
+  Users,
+} from 'lucide-react'
+import { useLayoutEffect, useRef } from 'react'
+import { minutes } from '../visit'
+import { duration, formatDay, folderLabel, recordLabel, team, type Entry, type View } from './data'
+import { roster } from './roster'
+
+export function Avatar({ name }: { name: string }) {
+  const index = roster.findIndex((person) => person.name === name)
+  const person = roster[index]
+  return (
+    <span
+      className="portrait"
+      data-person={index}
+      aria-hidden="true"
+      title={person ? name + ' ' + person.surname : name}
+    >
+      {name[0]}
+      {person?.surname[0]}
+    </span>
+  )
+}
+
+export function Status({ confirmed }: { confirmed: boolean }) {
+  return confirmed ? (
+    <span className="done-mark">
+      <Check />
+    </span>
+  ) : (
+    <CircleDashed className="draft-mark" />
+  )
+}
+
+function People({ row }: { row: Entry }) {
+  const names = team(row.visit)
+  return (
+    <span className="people">
+      {names.slice(0, 3).map((name) => (
+        <Avatar key={name} name={name} />
+      ))}
+      {names.length > 3 && <span>+{names.length - 3}</span>}
+    </span>
+  )
+}
+
+function Time({ row }: { row: Entry }) {
+  const { start, end } = row.visit
+  if (!start && !end) return <span className="hours">—</span>
+  return (
+    <span className="hours">
+      {start ?? '—'}
+      {end ? ' – ' + end : ''}
+    </span>
+  )
+}
+
+export function Row({ row, open, current }: { row: Entry; open: () => void; current?: boolean }) {
+  const { visit: v } = row
+  const total = minutes(v)
+  return (
+    <Button
+      className="record"
+      aria-current={current || undefined}
+      aria-expanded={current}
+      aria-label={recordLabel(row)}
+      onClick={open}
+    >
+      <span className="identifier" title={row.id}>
+        {row.id}
+      </span>
+      <Status confirmed={row.confirmed} />
+      <span className="subject">
+        <b>
+          {v.kind || 'Vizită fără tip'}
+          {v.locality && ' · ' + v.locality}
+        </b>
+        <span>{v.staff || 'Fără participanți'}</span>
+      </span>
+      {v.schedule && <span className="category">{v.schedule}</span>}
+      <Time row={row} />
+      <span className="length">{total && total > 0 ? duration(total) : '—'}</span>
+      <People row={row} />
+      <span className="when">{formatDay(v.date)}</span>
+    </Button>
+  )
+}
+
+type RecordNavigation = {
+  view: View
+  rows: Entry[]
+  go: (view: View) => void
+}
+
+export function RecordPager({ rows, view, go }: RecordNavigation) {
+  const index = rows.findIndex((row) => row.id === view.id)
+  if (index < 0 || rows.length < 2) return null
+  return (
+    <div className="record-pager">
+      <small>
+        {index + 1} / {rows.length}
+      </small>
+      {index > 0 && (
+        <Button
+          aria-label="Fișa anterioară"
+          title="Fișa anterioară"
+          onClick={() => go({ ...view, id: rows[index - 1].id })}
+        >
+          <ChevronUp />
+        </Button>
+      )}
+      {index < rows.length - 1 && (
+        <Button
+          aria-label="Fișa următoare"
+          title="Fișa următoare"
+          onClick={() => go({ ...view, id: rows[index + 1].id })}
+        >
+          <ChevronDown />
+        </Button>
+      )}
+    </div>
+  )
+}
+
+export function RecordList({ view, rows, go }: RecordNavigation) {
+  const active = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    active.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [view.id])
+  return (
+    <aside className="inbox-list" aria-label="Fișe din listă">
+      <div className="inbox-title">
+        {view.page === 'drafts' ? 'Ciorne' : view.folder ? folderLabel(view.folder) : 'Vizite'}
+        {view.staff && ' · ' + view.staff}
+        <small>{rows.length}</small>
+      </div>
+      <div className="inbox-scroll">
+        {rows.map((row) => {
+          const current = row.id === view.id
+          return (
+            <Button
+              key={row.id}
+              ref={current ? active : undefined}
+              aria-current={current ? 'true' : undefined}
+              aria-label={recordLabel(row)}
+              onClick={() => go({ ...view, id: row.id })}
+            >
+              <Status confirmed={row.confirmed} />
+              <span>
+                <b>{row.visit.kind || 'Vizită fără tip'}</b>
+                <small>{row.visit.staff || 'Fără participanți'}</small>
+              </span>
+              <span className="inbox-date">
+                {formatDay(row.visit.date)}
+                <Time row={row} />
+              </span>
+            </Button>
+          )
+        })}
+      </div>
+    </aside>
+  )
+}
+
+export function VisitProperties({ row }: { row: Entry }) {
+  const v = row.visit
+  const total = minutes(v)
+  return (
+    <>
+      <dl className="properties">
+        <div>
+          <dt>
+            <CalendarDays />
+            Data vizitei
+          </dt>
+          <dd>{formatDay(v.date, true)}</dd>
+        </div>
+
+        <div>
+          <dt>
+            <Clock3 />
+            Interval
+          </dt>
+          <dd>
+            <span>{v.start || '—'}</span> – <span>{v.end || '—'}</span>
+          </dd>
+        </div>
+        <div>
+          <dt>
+            <Timer />
+            Durata vizitei
+          </dt>
+          <dd>{total} min</dd>
+        </div>
+        {v.locality && (
+          <div>
+            <dt>
+              <House />
+              Localitate
+            </dt>
+            <dd>{v.locality}</dd>
+          </div>
+        )}
+        {v.schedule && (
+          <div>
+            <dt>
+              <CalendarDays />
+              Programare
+            </dt>
+            <dd>{v.schedule}</dd>
+          </div>
+        )}
+      </dl>
+      <section className="participants">
+        <h2>
+          <Users />
+          Echipa <small>{team(v).length}</small>
+        </h2>
+        {team(v).map((name) => {
+          const person = roster.find((item) => item.name === name)
+          return (
+            <div key={name}>
+              <Avatar name={name} />
+              <b>
+                {name} {person?.surname}
+              </b>
+              <span>{person?.role}</span>
+            </div>
+          )
+        })}
+      </section>
+    </>
+  )
+}
