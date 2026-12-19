@@ -1,4 +1,4 @@
-import { fold, uniqueNames } from './data'
+import { defaultActor, fold, uniqueNames } from './data'
 
 // The existing demo records use unique first names as staff keys.
 export const roster = [
@@ -16,6 +16,12 @@ export const roster = [
   { name: 'Maria', surname: 'Ene', role: 'Asistent medical' },
   { name: 'Paul', surname: 'Luca', role: 'Asistent social' },
 ]
+export function accountFor(actor = defaultActor) {
+  const person = roster.find((p) => p.name === actor)
+  if (!person) throw new Error('Cont demo necunoscut.')
+  return { firstName: person.name, lastName: person.surname, role: person.role }
+}
+
 export function resolveParticipants(input: string) {
   const names = uniqueNames(
     input

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { homeVisit, storedVisit, type Visit } from '../visit'
 import {
   canManage,
+  defaultActor,
   editable,
   emptyReview,
   fold,
@@ -15,7 +16,7 @@ import {
 import { readyToConfirm, type Procedure } from './procedures'
 import { resolveParticipants } from './roster'
 
-export function matches(entries: Entry[], visit: Visit, current?: Entry) {
+export function matches(entries: Entry[], visit: Visit, current?: Entry, actor = defaultActor) {
   const people = team(visit).map(fold).sort().join(',')
   if (!visit.date || !visit.start || !visit.kind || !people) return []
   return entries.filter(
@@ -23,7 +24,7 @@ export function matches(entries: Entry[], visit: Visit, current?: Entry) {
       row.id !== current?.id &&
       row.id !== current?.revises &&
       !row.folder &&
-      (row.confirmed || editable(row)) &&
+      (row.confirmed || editable(row, actor)) &&
       row.visit.date === visit.date &&
       row.visit.start === visit.start &&
       row.visit.kind === visit.kind &&
@@ -53,18 +54,24 @@ export const changeSchema = z.discriminatedUnion('type', [
 ])
 export const saveInput = z.strictObject({
   revision: z.uuid(),
+  expectedActor: z.string().max(40).optional(),
   changes: z.array(changeSchema).min(1).max(100),
 })
 export type SaveInput = z.infer<typeof saveInput>
 export type Change = z.infer<typeof changeSchema>
 
-export type Snapshot = { procedures: Procedure[]; entries: LocalEntry[]; revision: string }
+export type Snapshot = {
+  actor?: string
+  procedures: Procedure[]
+  entries: LocalEntry[]
+  revision: string
+}
 export type RecordsApi = {
   load: (signal?: AbortSignal) => Promise<Snapshot>
-  save: (revision: string, changes: Change[]) => Promise<string>
+  save: (revision: string, changes: Change[], expectedActor?: string) => Promise<string>
 }
 
-export function recordReducer(procedures: Procedure[]) {
+export function recordReducer(procedures: Procedure[], actor = defaultActor) {
   return function applyChange(entries: LocalEntry[], change: Change): LocalEntry[] {
     const reject = (): never => {
       throw new Error('Modificare nepermisă.')
@@ -81,13 +88,14 @@ export function recordReducer(procedures: Procedure[]) {
           )
       }
       if (change.type === 'deleteDrafts') {
-        if (targets.some((row) => row.confirmed || row.folder)) return reject()
+        if (targets.some((row) => row.confirmed || row.folder || !owned(row, actor)))
+          return reject()
         return entries.filter((row) => !targets.includes(row))
       }
       if (
         targets.some(
           (row) =>
-            !canManage(row, change.folder ?? 'restore') ||
+            !canManage(row, change.folder ?? 'restore', actor) ||
             !row.confirmed ||
             (change.folder
               ? row.folder === 'trash' || (row.folder && change.folder === 'archive')
@@ -102,13 +110,13 @@ export function recordReducer(procedures: Procedure[]) {
     const row = entries.find((item) => item.id === change.id)
     if (change.type === 'create') {
       if (row) return reject()
-      const draft: LocalEntry = newDraft(change.id)
+      const draft: LocalEntry = newDraft(change.id, actor)
       if (change.revises) {
         const original = entries.find((item) => item.id === change.revises)
         if (
           !original?.confirmed ||
           original.folder ||
-          !owned(original) ||
+          !owned(original, actor) ||
           entries.some((item) => item.revises === original.id)
         )
           return reject()
@@ -121,7 +129,7 @@ export function recordReducer(procedures: Procedure[]) {
       }
       return [draft, ...entries]
     }
-    if (!row || !editable(row)) return reject()
+    if (!row || !editable(row, actor)) return reject()
     if (change.type === 'visit') {
       const { date, staff, start } = change.visit
       const visit = homeVisit({ ...row.visit, date, staff, start })
@@ -139,12 +147,12 @@ export function recordReducer(procedures: Procedure[]) {
     }
     const procedure = procedures.find((p) => p.code === row.manual?.procedure)
     if (
-      !readyToConfirm(row, procedure) ||
-      (!change.separate && matches(entries, row.visit, row).length)
+      !readyToConfirm(row, procedure, actor) ||
+      (!change.separate && matches(entries, row.visit, row, actor).length)
     )
       return reject()
     const original = entries.find((item) => item.id === row.revises)
-    if (row.revises && (!original?.confirmed || original.folder || !owned(original)))
+    if (row.revises && (!original?.confirmed || original.folder || !owned(original, actor)))
       return reject()
     return entries
       .filter((item) => item !== original)

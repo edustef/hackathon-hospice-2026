@@ -13,7 +13,7 @@ import {
   type Visit,
 } from '../visit'
 
-export const account = { firstName: 'Eduard', lastName: 'Popescu' }
+export const defaultActor = 'Eduard'
 
 export type LocalEntry = Entry & { manual?: ManualReview }
 const folder = z.enum(['archive', 'trash']).optional()
@@ -25,21 +25,20 @@ const metadata = {
 }
 export type Entry = { id: string; confirmed: boolean; visit: Visit } & z.infer<typeof entryMetadata>
 const entryMetadata = z.object(metadata)
-export function owned(row: Entry) {
+export function owned(row: Entry, actor = defaultActor) {
   return (
     (row.owner ??
-      (row.confirmed && !row.id.startsWith('V-') ? team(row.visit)[0] : account.firstName)) ===
-    account.firstName
+      (row.confirmed && !row.id.startsWith('V-') ? team(row.visit)[0] : defaultActor)) === actor
   )
 }
-export function editable(row: Entry) {
-  return !row.confirmed && !row.folder && owned(row)
+export function editable(row: Entry, actor = defaultActor) {
+  return !row.confirmed && !row.folder && owned(row, actor)
 }
 export const operations = ['select', 'archive', 'trash', 'restore', 'edit'] as const
 export type Operation = (typeof operations)[number]
-export function canManage(row: Entry, operation: Operation) {
+export function canManage(row: Entry, operation: Operation, actor = defaultActor) {
   return (
-    owned(row) ||
+    owned(row, actor) ||
     operation === 'select' ||
     operation === 'trash' ||
     (operation === 'restore' && row.folder === 'trash')
@@ -54,6 +53,7 @@ export function deleteLabel(rows: Entry[]) {
   return rows[0].confirmed ? 'Șterge vizita' : 'Șterge ciorna'
 }
 export type Management = {
+  actor?: string
   selected: string[]
   pending: string[]
   run: (operation: Operation, ids: string[]) => Promise<boolean>
@@ -294,11 +294,11 @@ export function reportSummary(rows: Entry[], staff?: string) {
   }
 }
 
-export function newDraft(id = 'V-' + crypto.randomUUID().slice(0, 8)): Entry {
+export function newDraft(id = 'V-' + crypto.randomUUID().slice(0, 8), actor = defaultActor): Entry {
   return {
     id,
     confirmed: false,
-    owner: account.firstName,
+    owner: actor,
     visit: { ...blank },
   }
 }

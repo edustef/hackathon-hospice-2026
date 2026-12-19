@@ -513,6 +513,7 @@ function checkCoverage(controls: { label: string; action: string }[]) {
     if (el.closest('[data-agent-hidden]')) {
       expect([
         'Confirmă vizita',
+        'Schimbă contul demo',
         'Confirmă ștergerea',
         'Șterge definitiv',
         'Procedură',
@@ -1072,4 +1073,20 @@ test('only mismatched drafts are marked across all lists until corrected', async
   fireEvent.change(screen.getByLabelText('Procedură'), { target: { value: 'HC41' } })
   expect(document.querySelectorAll('.review-badge')).toHaveLength(0)
   expect(stored.filter((row) => !row.confirmed)).toHaveLength(3)
+})
+
+test('personal visits and assistant identity follow the chosen demo account', async () => {
+  const run = workspaceActions(() => ({
+    actor: 'Ana',
+    entries: seed().filter((row) => row.confirmed),
+    view: {},
+    saved: true,
+    form: null,
+    create: vi.fn(),
+    go: vi.fn(),
+  }))
+  expect(await run('read_workspace', {})).toMatchObject({
+    account: { firstName: 'Ana', role: 'Medic' },
+  })
+  expect(await run('lookup_visits', { staff: 'me' })).toMatchObject({ filters: { staff: 'Ana' } })
 })

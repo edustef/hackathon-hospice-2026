@@ -16,9 +16,9 @@ const api: RecordsApi = {
     const timeout = AbortSignal.timeout(30000)
     return loadWorkspace({ signal: signal ? AbortSignal.any([signal, timeout]) : timeout })
   },
-  async save(revision, changes) {
+  async save(revision, changes, expectedActor) {
     const result = await saveWorkspace({
-      data: { revision, changes },
+      data: { revision, changes, expectedActor },
       signal: AbortSignal.timeout(30000),
     })
     if (!result.revision) throw new Conflict()
@@ -35,6 +35,10 @@ export function recordsOptions(remote = api) {
     queryFn: async ({ client, signal }): Promise<CachedRecords> => {
       const data = await remote.load(signal)
       const previous = client.getQueryData<CachedRecords>(queryKey)
+      if (previous && previous.actor !== data.actor) {
+        window.location.replace('/')
+        return previous
+      }
       // Only a new remote revision should remount the open TanStack Form.
       return previous?.revision === data.revision
         ? previous
@@ -70,7 +74,10 @@ export function useRecords(remote = api) {
   // The cache holds acknowledged data. Only unacknowledged edits are overlaid on it.
   const [edits, setEdits] = useState<Change[]>([])
   const { mutateAsync } = useMutation({
-    mutationFn: async ({ revision, changes }: SaveInput) => remote.save(revision, changes),
+    mutationFn: async ({ revision, changes, expectedActor }: SaveInput) =>
+      expectedActor
+        ? remote.save(revision, changes, expectedActor)
+        : remote.save(revision, changes),
     retry: false,
     networkMode: 'always',
   })
@@ -78,8 +85,12 @@ export function useRecords(remote = api) {
     async (changes: Change[]) => {
       try {
         const base = client.getQueryData<CachedRecords>(queryKey)!
-        const entries = changes.reduce(recordReducer(base.procedures), base.entries)
-        const revision = await mutateAsync({ revision: base.revision, changes })
+        const entries = changes.reduce(recordReducer(base.procedures, base.actor), base.entries)
+        const revision = await mutateAsync({
+          revision: base.revision,
+          changes,
+          expectedActor: base.actor,
+        })
         client.setQueryData(queryKey, { ...base, entries, revision })
         setProblem('')
         return true
@@ -167,8 +178,9 @@ export function useRecords(remote = api) {
   }, [flush, queue, refresh])
 
   return {
+    actor: data.actor,
     procedures: data.procedures,
-    entries: edits.reduce(recordReducer(data.procedures), data.entries),
+    entries: edits.reduce(recordReducer(data.procedures, data.actor), data.entries),
     generation: data.generation,
     busy,
     saved: !edits.length,

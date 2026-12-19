@@ -1,5 +1,7 @@
 import type { D1Database } from '@cloudflare/workers-types'
-import { seed, storedEntries, type LocalEntry } from './data'
+import { getRequest } from '@tanstack/react-start/server'
+import { requestActor } from '../access.server'
+import { defaultActor, owned, seed, storedEntries, type LocalEntry } from './data'
 import { catalogQuery, type Procedure } from './procedures'
 import { recordReducer, type SaveInput, type Snapshot } from './records'
 
@@ -60,13 +62,21 @@ async function load(db: D1Database): Promise<Snapshot> {
 }
 
 export async function readRecords() {
-  return load(await database())
+  const actor = requestActor(getRequest())
+  const snapshot = await load(await database())
+  return {
+    ...snapshot,
+    actor,
+    entries: snapshot.entries.filter((row) => row.confirmed || owned(row, actor)),
+  }
 }
 
-export async function writeRecords({ revision, changes }: SaveInput) {
+export async function writeRecords({ revision, changes, expectedActor = defaultActor }: SaveInput) {
+  const actor = requestActor(getRequest())
+  if (actor !== expectedActor) return null
   const db = await database()
   const previous = await load(db)
   if (revision !== previous.revision) return null
-  const entries = changes.reduce(recordReducer(previous.procedures), previous.entries)
+  const entries = changes.reduce(recordReducer(previous.procedures, actor), previous.entries)
   return commit(db, previous, entries)
 }

@@ -235,3 +235,16 @@ test('confirmation drains edits first and refreshes the workspace only after the
   expect(load).toHaveBeenCalledTimes(2)
   expect(store.cached()?.entries[0]).toMatchObject({ id: draft.id, confirmed: true, visit })
 })
+
+test('the active profile owns new drafts and cannot change or delete another profile’s draft', () => {
+  const asAna = recordReducer(procedures, 'Ana')
+  const id = 'V-10101010'
+  const records = asAna(entries, { type: 'create', id })
+  expect(records[0].owner).toBe('Ana')
+  expect(() => applyChange(records, { type: 'visit', id, visit })).toThrow()
+  expect(() => asAna(records, { type: 'deleteDrafts', ids: [draft.id] })).toThrow()
+  expect(() => asAna(records, { type: 'create', id: 'V-20202020', revises: 'V101' })).toThrow()
+  expect(asAna(records, { type: 'create', id: 'V-20202020', revises: 'V103' })[0].revises).toBe(
+    'V103',
+  )
+})

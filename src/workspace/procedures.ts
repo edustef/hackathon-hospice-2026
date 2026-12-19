@@ -38,9 +38,9 @@ export function procedureError(row: LocalEntry, procedure?: Procedure) {
   )
 }
 
-export function readyToConfirm(row: LocalEntry, procedure?: Procedure) {
+export function readyToConfirm(row: LocalEntry, procedure?: Procedure, actor?: string) {
   return (
-    editable(row) &&
+    editable(row, actor) &&
     complete(row.visit) &&
     !!row.manual?.procedure &&
     !procedureError(row, procedure) &&

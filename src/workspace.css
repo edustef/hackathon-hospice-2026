@@ -1932,3 +1932,32 @@
     transition: none;
   }
 }
+
+.team-menu .shortcuts {
+  width: min(320px, 92vw);
+}
+.profile-picker {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  background: #f0f7f4;
+}
+.profile-picker label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.profile-picker select {
+  font-size: 14px;
+  color: #173c34;
+  max-width: 100%;
+  min-width: 0;
+  background: white;
+  padding: 10px 6px;
+  border-radius: 8px;
+  border: 1px solid #afbfbb;
+}
+.profile-picker small {
+  color: #4a665c;
+  font-size: 12px;
+}

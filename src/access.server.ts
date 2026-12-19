@@ -1,3 +1,5 @@
+import { roster } from './workspace/roster'
+import { defaultActor } from './workspace/data'
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
 type LoginLimit = { limit: (options: { key: string }) => Promise<{ success: boolean }> }
@@ -10,18 +12,22 @@ const sign = (key: string, origin: string, expires: string) =>
     .update(origin + '|' + expires)
     .digest('hex')
 
+function sessionCookie(value: string) {
+  return (
+    name +
+    '=' +
+    value +
+    '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=' +
+    (value ? lifetime : 0)
+  )
+}
 function redirect(value: string) {
   return new Response(null, {
     status: 303,
     headers: {
       Location: '/',
       'Cache-Control': 'no-store',
-      'Set-Cookie':
-        name +
-        '=' +
-        value +
-        '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=' +
-        (value ? lifetime : 0),
+      'Set-Cookie': sessionCookie(value),
     },
   })
 }
@@ -67,6 +73,20 @@ ${error ? '<p role="alert">' + error + '</p>' : ''}
   )
 }
 
+function sessionParts(request: Request) {
+  const cookie = request.headers
+    .get('Cookie')
+    ?.split(';')
+    .map((s) => s.trim())
+    .find((s) => s.startsWith(name + '='))
+  return cookie?.slice(name.length + 1).match(/^(\d{10})(\.[A-Za-z]+)?\.([0-9a-f]{64})$/)
+}
+
+// The Worker verifies the signed session before invoking any route or server function.
+export function requestActor(request: Request) {
+  return sessionParts(request)?.[2]?.slice(1) ?? defaultActor
+}
+
 export async function gate(request: Request, env: Access): Promise<Response | null> {
   const { pathname, origin } = new URL(request.url)
   const password = env.DEMO_PASSWORD
@@ -91,18 +111,29 @@ export async function gate(request: Request, env: Access): Promise<Response | nu
       return redirect(expires + '.' + sign(password, origin, expires))
     }
   }
-  const cookie = request.headers
-    .get('Cookie')
-    ?.split(';')
-    .map((s) => s.trim())
-    .find((s) => s.startsWith(name + '='))
-  const match = cookie?.slice(name.length + 1).match(/^(\d{10})\.([0-9a-f]{64})$/)
+  const match = sessionParts(request)
   if (
     match &&
     Number(match[1]) * 1000 > Date.now() &&
-    timingSafeEqual(digest(match[2]), digest(sign(password, origin, match[1])))
-  )
-    return null
+    timingSafeEqual(digest(match[3]), digest(sign(password, origin, match[1] + (match[2] ?? ''))))
+  ) {
+    if (pathname !== '/switch-account' || request.method !== 'POST') return null
+    if (
+      !request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded') ||
+      Number(request.headers.get('content-length') ?? Infinity) > 256
+    )
+      return new Response(null, { status: 400 })
+    const actor = new URLSearchParams(await request.text()).get('staff')
+    if (!roster.some((person) => person.name === actor)) return new Response(null, { status: 400 })
+    const payload = match[1] + '.' + actor
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Cache-Control': 'no-store',
+        'Set-Cookie': sessionCookie(payload + '.' + sign(password, origin, payload)),
+      },
+    })
+  }
   if (
     request.method === 'GET' &&
     !pathname.startsWith('/api/') &&

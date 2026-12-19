@@ -20,12 +20,7 @@ const read = (path: string, cookie = '', origin = host) =>
 test('the password gate covers pages, assets, D1 and every AI endpoint and fails closed', async () => {
   for (const path of ['/', '/?page=reports'])
     expect(await (await gate(read(path), env))?.text()).toContain('Acces la aplicație')
-  for (const path of [
-    '/_serverFn/records',
-    '/api/workspace',
-    '/api/live',
-    '/assets/main.js',
-  ]) {
+  for (const path of ['/_serverFn/records', '/api/workspace', '/api/live', '/assets/main.js']) {
     expect((await gate(read(path), env))?.status).toBe(401)
     expect((await gate(post(path, ''), env))?.status).toBe(401)
   }
@@ -68,4 +63,31 @@ test('login issues a signed host-only session, rejects tampering, rotation and e
   } finally {
     vi.useRealTimers()
   }
+})
+
+test('switching a demo identity requires a valid session and a roster member', async () => {
+  const { requestActor } = await import('../src/access.server')
+  const session = (await gate(post('/login', env.DEMO_PASSWORD), env))!.headers
+    .get('set-cookie')!
+    .split(';')[0]
+  const switchTo = (staff: string, cookie = session) => {
+    const body = new URLSearchParams({ staff })
+    return gate(
+      new Request(host + '/switch-account', {
+        method: 'POST',
+        headers: { Cookie: cookie, Origin: host, 'Content-Length': String(body.toString().length) },
+        body,
+      }),
+      env,
+    )
+  }
+  expect((await switchTo('Ana', ''))?.status).toBe(401)
+  expect((await switchTo('Unknown'))?.status).toBe(400)
+  const response = await switchTo('Ana')
+  expect(response?.status).toBe(204)
+  const cookie = response!.headers.get('set-cookie')!.split(';')[0]
+  const request = read('/api/live', cookie)
+  expect(await gate(request, env)).toBeNull()
+  expect(requestActor(request)).toBe('Ana')
+  expect((await gate(read('/api/live', cookie.replace('.Ana.', '.Vlad.')), env))?.status).toBe(401)
 })

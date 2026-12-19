@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Avatar, Row, ReviewBadge } from './Worklist'
-import { roster } from './roster'
+import { roster, accountFor } from './roster'
 import { Folders, SelectAll, SelectionActions, SelectRow } from './Management'
 import { Button } from '@ui-sdk/react/button'
 import { Input } from '@ui-sdk/react/input'
@@ -27,7 +27,6 @@ import {
 } from 'lucide-react'
 import { kinds, today } from '../visit'
 import {
-  account,
   dates,
   pageTitles,
   periodFor,
@@ -58,7 +57,20 @@ const sections = [
   ['reports', pageTitles.reports, ChartNoAxesColumn],
 ] as const
 
-export function Navigation({ view, go, count }: { view: View; go: Go; count: number }) {
+export function Navigation({
+  view,
+  go,
+  count,
+  actor,
+  onSwitch,
+}: {
+  view: View
+  go: Go
+  count: number
+  actor?: string
+  onSwitch: (name: string) => void
+}) {
+  const account = accountFor(actor)
   const [expanded, setExpanded] = useState(false)
   const menu = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -129,6 +141,29 @@ export function Navigation({ view, go, count }: { view: View; go: Go; count: num
             </Button>
             {expanded && (
               <div className="shortcuts" onClick={() => setExpanded(false)}>
+                <div
+                  className="profile-picker"
+                  data-agent-hidden=""
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <label htmlFor="demo-staff">Schimbă contul demo</label>
+                  <select
+                    id="demo-staff"
+                    aria-label="Schimbă contul demo"
+                    value={account.firstName}
+                    onChange={(event) => {
+                      setExpanded(false)
+                      onSwitch(event.target.value)
+                    }}
+                  >
+                    {roster.map((person) => (
+                      <option key={person.name} value={person.name}>
+                        {person.name} {person.surname} · {person.role}
+                      </option>
+                    ))}
+                  </select>
+                  <small>Schimbarea încheie conversația.</small>
+                </div>
                 <span className="nav-section">Vizualizări</span>
                 <Button
                   className="nav-item"
@@ -240,6 +275,7 @@ export function Dashboard({
   go,
   create,
 }: Props & { create: () => void }) {
+  const account = accountFor(management.actor)
   const day = today()
   const { rows, visibleVisits, drafts } = todayLists(entries, day)
   const home = !view.page || view.page === 'today'
@@ -645,7 +681,13 @@ export function Help() {
         <h2>Cum înregistrez o vizită?</h2>
         <p>
           Alege „Vizită nouă” sau deschide asistentul și spune „Am fost azi cu Andrei la domiciliu,
-          între 14 și 15”. Ciorna se salvează automat în contul tău.
+          de la ora 14”. Aplicația calculează automat cele 90 de minute și salvează ciorna în contul
+          tău.
+        </p>
+        <h2>Cum schimb rolul?</h2>
+        <p>
+          Apasă inițialele din dreapta sus și alege un cont demo. Fiecare coleg are propriile
+          ciorne. Vizitele confirmate apar în rapoartele echipei.
         </p>
         <h2>Ce îi pot cere asistentului?</h2>
         <p>

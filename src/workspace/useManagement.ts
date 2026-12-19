@@ -16,6 +16,7 @@ export function useManagement(
   view: View,
   go: (view: View, replace?: boolean) => Promise<void>,
   notice: (text: string) => void,
+  actor?: string,
 ) {
   const [selected, select] = useState<string[]>([])
   const [pending, ask] = useState<string[]>([])
@@ -52,7 +53,8 @@ export function useManagement(
     )
       return false
     const rows = visible.filter((e) => ids.includes(e.id))
-    if (rows.length !== ids.length || !rows.every((row) => canManage(row, operation))) return false
+    if (rows.length !== ids.length || !rows.every((row) => canManage(row, operation, actor)))
+      return false
     if ((operation === 'archive' || operation === 'restore') && rows.some((r) => !r.confirmed))
       return false
     if (operation === 'select') {
@@ -100,5 +102,5 @@ export function useManagement(
           : 'Ciorne șterse definitiv.',
     )
   }
-  return { management: { run, selected, pending, cancel }, confirmDeletion }
+  return { management: { run, selected, pending, cancel, actor }, confirmDeletion }
 }

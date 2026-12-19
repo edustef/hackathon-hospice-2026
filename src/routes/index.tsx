@@ -80,8 +80,19 @@ export function Workspace({
   view: View
   navigate: (view: View, replace?: boolean) => Promise<void>
 }) {
-  const { procedures, entries, change, commit, refresh, flush, generation, saved, problem, busy } =
-    useRecords(remote)
+  const {
+    actor,
+    procedures,
+    entries,
+    change,
+    commit,
+    refresh,
+    flush,
+    generation,
+    saved,
+    problem,
+    busy,
+  } = useRecords(remote)
   const [notice, setNotice] = useState('')
   const form = useRef<Action | null>(null)
   const lastDraft = useRef<string>(undefined)
@@ -90,7 +101,7 @@ export function Workspace({
     entries
       .filter(
         (entry) =>
-          editable(entry) &&
+          editable(entry, actor) &&
           procedureError(
             entry,
             procedures.find((p) => p.code === entry.manual?.procedure),
@@ -128,12 +139,44 @@ export function Workspace({
     await go(home ? { ...view, id: draft.id } : { page: 'drafts', id: draft.id })
     return draft.id
   }
-  const { management, confirmDeletion } = useManagement(entries, commit, view, go, setNotice)
-  const blocked = busy || problem === 'conflict'
-  const state = useRef({ view, entries, go, create, management, saved: false, flush, blocked })
+  const { management, confirmDeletion } = useManagement(entries, commit, view, go, setNotice, actor)
+  const [switching, setSwitching] = useState(false)
+  const blocked = busy || switching || problem === 'conflict'
+  async function switchProfile(staff: string) {
+    if (blocked || management.pending.length || staff === actor) return
+    setSwitching(true)
+    try {
+      if (!(await flush())) {
+        setSwitching(false)
+        return
+      }
+      const result = await fetch('/switch-account', {
+        method: 'POST',
+        body: new URLSearchParams({ staff }),
+        signal: AbortSignal.timeout(10000),
+      })
+      if (result.status !== 204) throw new Error()
+      window.location.replace('/')
+    } catch {
+      setNotice('Contul nu a putut fi schimbat. Reîncearcă.')
+      setSwitching(false)
+    }
+  }
+  const state = useRef({
+    actor,
+    view,
+    entries,
+    go,
+    create,
+    management,
+    saved: false,
+    flush,
+    blocked,
+  })
   useLayoutEffect(() => {
-    if (row && editable(row)) lastDraft.current = row.id
+    if (row && editable(row, actor)) lastDraft.current = row.id
     state.current = {
+      actor,
       view,
       entries,
       go,
@@ -170,8 +213,14 @@ export function Workspace({
     return run(name, args)
   }
   return (
-    <div className="workspace">
-      <Navigation go={go} view={view} count={entries.filter(editable).length} />
+    <div className="workspace" inert={switching}>
+      <Navigation
+        actor={actor}
+        onSwitch={switchProfile}
+        go={go}
+        view={view}
+        count={entries.filter((e) => editable(e, actor)).length}
+      />
       <main className="frame" key={view.page ?? 'today'}>
         {problem && (
           <div role="alert" className="warning">
@@ -183,7 +232,7 @@ export function Workspace({
                   : 'Copiază modificările nesalvate înainte de a reîncărca pagina.'}
                 {!saved &&
                   entries
-                    .filter((entry) => editable(entry) && entry.id === view.id)
+                    .filter((entry) => editable(entry, actor) && entry.id === view.id)
                     .map(({ id, visit }) => (
                       <p key={id}>{Object.values(visit).filter(Boolean).join(' · ')}</p>
                     ))}
@@ -239,7 +288,7 @@ export function Workspace({
                   management={management}
                   saved={saved}
                   failed={!!problem}
-                  duplicates={editable(row) ? matches(entries, row.visit, row) : []}
+                  duplicates={editable(row, actor) ? matches(entries, row.visit, row, actor) : []}
                   open={(item) => go(recordDestination(view, item))}
                   change={(visit) => change({ type: 'visit', id: row.id, visit })}
                   review={(manual) => change({ type: 'review', id: row.id, manual })}
@@ -293,7 +342,7 @@ export function Workspace({
       </div>
       <Assistant
         confirming={management.pending.length > 0}
-        screen={screenFor(view, row)}
+        screen={screenFor(view, row, actor)}
         changeKey={() =>
           JSON.stringify([
             state.current.view,

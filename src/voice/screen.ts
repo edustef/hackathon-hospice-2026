@@ -47,7 +47,7 @@ export const screenSchema = z.strictObject({
 })
 export type Screen = z.infer<typeof screenSchema>
 
-export function screenFor(view: View, row?: Entry): Screen {
+export function screenFor(view: View, row?: Entry, actor?: string): Screen {
   const page = view.page ?? 'today'
   const screen: Screen = { page }
   if (page === 'visits' || page === 'reports' || page === 'drafts') {
@@ -68,7 +68,7 @@ export function screenFor(view: View, row?: Entry): Screen {
       id: row.id,
       status: row.confirmed
         ? 'confirmed'
-        : !editable(row)
+        : !editable(row, actor)
           ? 'readOnly'
           : row.revises
             ? 'correction'

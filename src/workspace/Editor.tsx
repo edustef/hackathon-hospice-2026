@@ -60,7 +60,7 @@ export function Editor({
   failed: boolean
 }) {
   const [highlight, setHighlight] = useState<ReportKey[]>([])
-  const editing = editable(row)
+  const editing = editable(row, management.actor)
   const [error, setError] = useState('')
   const form = useVisitForm(row.visit)
   useLayoutEffect(() => {
@@ -86,7 +86,7 @@ export function Editor({
   const manual = row.manual ?? emptyReview
   const procedure = procedures.find((p) => p.code === manual.procedure)
   const mismatch = procedureError(row, procedure)
-  const ready = readyToConfirm(row, procedure) && (!duplicates.length || separate)
+  const ready = readyToConfirm(row, procedure, management.actor) && (!duplicates.length || separate)
   const total = minutes(row.visit)
   return (
     <>

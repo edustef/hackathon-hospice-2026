@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { commands, workspaceGuidance } from '../workspace/commands'
+import { requestActor } from '../access.server'
 import { describeScreen, screenSchema } from './screen'
 import { guidance, screenGuidance, timeRule } from './guidance'
 import { today } from '../visit'
@@ -44,7 +45,7 @@ export async function workspaceChat(request: Request) {
       body: JSON.stringify({
         model: 'gpt-6-luna',
         store: false,
-        instructions: `Today in Romania is ${today()}. ${guidance} ${timeRule} ${workspaceGuidance}
+        instructions: `Today in Romania is ${today()}. ${guidance} ${timeRule} ${workspaceGuidance(requestActor(request))}
 ${screenGuidance}
 ${screen ? describeScreen(screen) : 'Read the current workspace before acting.'}
 Respond concisely in the user's language using plain text without Markdown.`,

@@ -18,7 +18,7 @@ export function RecordActions({ rows, management }: { rows: Entry[]; management:
   const first = rows[0]
   return (
     <div className="record-actions">
-      {rows.length === 1 && owned(first) && first.confirmed && !first.folder && (
+      {rows.length === 1 && owned(first, management.actor) && first.confirmed && !first.folder && (
         <Button
           className="secondary"
           aria-label="Editează vizita"
@@ -30,7 +30,9 @@ export function RecordActions({ rows, management }: { rows: Entry[]; management:
         </Button>
       )}
       {first.confirmed &&
-        rows.every((row) => canManage(row, first.folder ? 'restore' : 'archive')) &&
+        rows.every((row) =>
+          canManage(row, first.folder ? 'restore' : 'archive', management.actor),
+        ) &&
         (!first.folder ? (
           <Button
             className="secondary"
