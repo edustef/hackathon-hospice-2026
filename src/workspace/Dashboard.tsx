@@ -21,6 +21,7 @@ import {
   LayoutGrid,
   Plus,
   Search,
+  SlidersHorizontal,
   Users,
   X,
 } from 'lucide-react'
@@ -244,7 +245,7 @@ export function Dashboard({
   const title = sections.find(([key]) => key === view.page)?.[1]
   return (
     <>
-      <div className="page-title">
+      <div className="page-title dashboard-title">
         <div>
           <h1>{home ? `Bună, ${account.firstName}!` : title}</h1>
           <p>
@@ -367,6 +368,7 @@ function Picker({
 }
 
 function Registry({ management, view, entries, go }: Props) {
+  const [expanded, setExpanded] = useState(false)
   const reports = view.page === 'reports'
   const period = periodFor(view)
   const rows = list(entries, view)
@@ -376,6 +378,16 @@ function Registry({ management, view, entries, go }: Props) {
   ]).sort((a, b) => a.localeCompare(b, 'ro'))
   const update = (patch: View) => go({ ...view, ...patch }, true)
   const [from, to] = dates(view)
+  const periodName = periodNames[periods.indexOf(period)]
+  const applied = [
+    period === 'custom'
+      ? [from, to].map((date) => date?.split('-').reverse().join('.') || '…').join(' – ')
+      : period !== periodFor({ page: view.page }) && periodName,
+    view.staff,
+    view.kind,
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <>
       {view.page === 'visits' && <Folders view={view} go={go} />}
@@ -398,57 +410,68 @@ function Registry({ management, view, entries, go }: Props) {
             </Button>
           )}
         </div>
-        <Picker
-          name="Perioada"
-          options={periodNames}
-          value={periodNames[periods.indexOf(period)]}
-          change={(name) => {
-            const next = periods[periodNames.indexOf(name)]
-            update({
-              period: next,
-              from: next === 'custom' ? (from ?? today()) : undefined,
-              to: next === 'custom' ? (to ?? today()) : undefined,
-            })
-          }}
-        />
-        <Picker
-          name="Membru al echipei"
-          options={['Toată echipa', ...people]}
-          value={
-            people.find((p) => fold(p) === fold(view.staff ?? '')) ?? view.staff ?? 'Toată echipa'
-          }
-          change={(name) => update({ staff: name === 'Toată echipa' ? undefined : name })}
-        />
-        <Picker
-          name="Tipul vizitei"
-          options={['Toate tipurile', ...kinds]}
-          value={view.kind ?? 'Toate tipurile'}
-          change={(kind) => update({ kind: kinds.includes(kind) ? kind : undefined })}
-        />
-        {period === 'custom' && (
-          <div className="range">
-            <label>
-              De la{' '}
-              <Input
-                aria-label="De la"
-                type="date"
-                value={from ?? ''}
-                onValueChange={(value) => update({ from: value || undefined })}
-              />
-            </label>
-            <label>
-              Până la{' '}
-              <Input
-                aria-label="Până la"
-                type="date"
-                value={to ?? ''}
-                onValueChange={(value) => update({ to: value || undefined })}
-              />
-            </label>
-            {from && to && from > to && <span role="alert">Verifică intervalul.</span>}
-          </div>
-        )}
-        {(view.query || view.kind || view.staff || period !== periodFor({ page: view.page })) && (
+        <Button
+          className="filter-toggle"
+          aria-expanded={expanded}
+          aria-controls="registry-filters"
+          onClick={() => setExpanded(!expanded)}
+        >
+          <SlidersHorizontal /> Filtre
+        </Button>
+        {!expanded && applied && <span className="filter-summary">{applied}</span>}
+        <div id="registry-filters" className="filter-options">
+          <Picker
+            name="Perioada"
+            options={periodNames}
+            value={periodName}
+            change={(name) => {
+              const next = periods[periodNames.indexOf(name)]
+              update({
+                period: next,
+                from: next === 'custom' ? (from ?? today()) : undefined,
+                to: next === 'custom' ? (to ?? today()) : undefined,
+              })
+            }}
+          />
+          <Picker
+            name="Membru al echipei"
+            options={['Toată echipa', ...people]}
+            value={
+              people.find((p) => fold(p) === fold(view.staff ?? '')) ?? view.staff ?? 'Toată echipa'
+            }
+            change={(name) => update({ staff: name === 'Toată echipa' ? undefined : name })}
+          />
+          <Picker
+            name="Tipul vizitei"
+            options={['Toate tipurile', ...kinds]}
+            value={view.kind ?? 'Toate tipurile'}
+            change={(kind) => update({ kind: kinds.includes(kind) ? kind : undefined })}
+          />
+          {period === 'custom' && (
+            <div className="range">
+              <label>
+                De la{' '}
+                <Input
+                  aria-label="De la"
+                  type="date"
+                  value={from ?? ''}
+                  onValueChange={(value) => update({ from: value || undefined })}
+                />
+              </label>
+              <label>
+                Până la{' '}
+                <Input
+                  aria-label="Până la"
+                  type="date"
+                  value={to ?? ''}
+                  onValueChange={(value) => update({ to: value || undefined })}
+                />
+              </label>
+              {from && to && from > to && <span role="alert">Verifică intervalul.</span>}
+            </div>
+          )}
+        </div>
+        {(view.query || applied) && (
           <Button
             className="all reset-view"
             aria-label="Resetează filtrele"

@@ -210,11 +210,17 @@ h2 svg {
 }
 .assistant[data-open] {
   --w: min(372px, 100vw - 20px);
-  --h: min(380px, 100dvh - 24px);
+  --h: min(380px, var(--visible-height, 100dvh) - 24px);
+  --inset: var(--covered-bottom, 0px);
   border-radius: 22px;
   box-shadow:
     0 14px 52px #11393520,
     0 2px 6px #1139350c;
+  bottom: clamp(
+    var(--inset) + max(10px, env(safe-area-inset-bottom)),
+    var(--bottom, var(--dock-bottom, 10px)),
+    var(--inset) + var(--visible-height, 100dvh) - var(--h) - 10px
+  );
 }
 .assistant[data-column='left'] {
   --dock-x: 0%;
@@ -535,6 +541,25 @@ h2 svg {
   font: inherit;
 }
 @media (max-width: 840px) {
+  .assistant-bar {
+    padding-inline: 8px 5px;
+  }
+  .assistant .round,
+  .controls [data-slot='toggle'] {
+    width: 44px;
+    height: 44px;
+  }
+  .composer {
+    padding: 3px 4px 3px 12px;
+  }
+  .assistant-body {
+    padding: 0 12px 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .thread {
+    min-height: 48px;
+  }
   .composer [data-slot='input'] {
     font-size: 16px;
   }

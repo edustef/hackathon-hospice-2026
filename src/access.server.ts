@@ -35,13 +35,13 @@ function login(error = '', status = 200) {
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f7f9f8;color:#182f2c;font:16px/1.5 system-ui,sans-serif;min-height:100svh;display:grid;place-items:center;padding:20px}
-main{width:min(100%,390px);margin-bottom:6vh}
+main{min-width:0;width:min(100%,390px);margin-bottom:6vh}
 header{display:flex;align-items:center;gap:10px;font-size:21px;color:#11493d;letter-spacing:-.7px;margin:0 0 28px}
 img{width:36px}
 form{padding:clamp(20px,6vw,32px);border:1px solid #dfe7e4;background:white;border-radius:20px;box-shadow:0 5px 15px #153b3206}
 h1{font-size:23px;margin:0 0 21px;letter-spacing:-.6px}
 label{font-weight:550;font-size:14px}
-input,button{width:100%;font:inherit;border:1px solid #aebfba;border-radius:10px;padding:11px 14px;display:block;margin-top:6px}
+input,button{width:100%;font:inherit;font-size:16px;border:1px solid #aebfba;border-radius:10px;padding:11px 14px;display:block;margin-top:6px}
 button{color:white;background:#096653;border-color:transparent;font-weight:600;cursor:pointer;margin-top:20px}
 button:hover{background:#084f41}
 :focus-visible{outline:3px solid #26806d;outline-offset:3px}

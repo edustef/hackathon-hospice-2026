@@ -23,6 +23,32 @@ export function useFloatingPanel() {
   const frame = useRef(0)
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
 
+  // A phone keyboard can shrink and pan the visual viewport without resizing
+  // the layout viewport used by position: fixed. Leave pinch zoom to the browser.
+  useEffect(() => {
+    const viewport = window.visualViewport
+    const el = panel.current
+    if (!viewport || !el) return
+    const reset = () => {
+      el.style.removeProperty('--visible-height')
+      el.style.removeProperty('--covered-bottom')
+    }
+    const sync = () => {
+      if (viewport.scale !== 1 || viewport.height >= window.innerHeight - 1) return reset()
+      const covered = window.innerHeight - viewport.height - viewport.offsetTop
+      el.style.setProperty('--visible-height', viewport.height + 'px')
+      el.style.setProperty('--covered-bottom', Math.max(0, covered) + 'px')
+    }
+    sync()
+    viewport.addEventListener('resize', sync)
+    viewport.addEventListener('scroll', sync)
+    return () => {
+      viewport.removeEventListener('resize', sync)
+      viewport.removeEventListener('scroll', sync)
+      reset()
+    }
+  }, [])
+
   function limits() {
     const el = panel.current!
     return bounds(
